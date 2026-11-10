@@ -1,30 +1,35 @@
 import torch
 import torch.nn as nn
+import numpy as np
 from typing import Dict, List, Tuple, Optional
 from .encoders import ParallelCrossLevelEncoder, SerialCrossLevelEncoder, GCNOnlyEncoder, GATOnlyEncoder
 
 class SGAT_CLMDA(nn.Module):
     """
-    Main SGAT-CLMDA Framework:
+    NGAT-CLMDA / SGAT-CLMDA Framework:
     Combines:
       - Dual-view graph encoding (View A: Heterogeneous, View B: Disjoint Similarity)
-      - Parallel GCN + SAGA Dual-Branch architecture (or configurable Serial / Ablation mode)
+      - 3-Layer Parallel GCN + NGA Dual-Branch architecture (or configurable Serial / Ablation mode)
+      - Adaptive node norm gating (or differentiable edge gating)
       - Dual-View Contrastive Learning (NT-Xent)
-      - Adaptive node norm gating or differentiable edge gating
+      - Layer-Normalized Scaled Bilinear Link Prediction Head (or Dot-product for ablation)
     """
     def __init__(self, nd: int, nm: int, feat_dim: int,
                  hidden: int = 256, out_dim: int = 64,
-                 n_layers: int = 2, heads: int = 4, dropout: float = 0.4,
+                 n_layers: int = 3, heads: int = 4, dropout: float = 0.3,
                  edge_gating_mode: str = "node_norm",
                  architecture: str = "parallel",
                  encoder_type: str = "full",
+                 decoder_type: str = "bilinear",
                  init_tau: float = 0.1):
         super().__init__()
         self.nd = nd
         self.nm = nm
+        self.out_dim = out_dim
         self.edge_gating_mode = edge_gating_mode
         self.architecture = architecture
         self.encoder_type = encoder_type
+        self.decoder_type = decoder_type
 
         # Select encoder variant
         if encoder_type == "gcn_only":
@@ -53,6 +58,14 @@ class SGAT_CLMDA(nn.Module):
             nn.ReLU()
         )
 
+        # Decoder Head: Scaled Bilinear Head with LayerNorm (Zero gradient saturation)
+        if decoder_type == "bilinear":
+            self.ln_d = nn.LayerNorm(out_dim)
+            self.ln_m = nn.LayerNorm(out_dim)
+            self.W = nn.Parameter(torch.eye(out_dim) * 0.5)
+            self.scale = np.sqrt(out_dim)
+            self.bias = nn.Parameter(torch.zeros(1))
+
     def encode(self, X: torch.Tensor, ei_h: torch.Tensor,
                FD: torch.Tensor, FM: torch.Tensor,
                ei_d: torch.Tensor, ei_m: torch.Tensor):
@@ -67,7 +80,9 @@ class SGAT_CLMDA(nn.Module):
         return zd, zm, zd_A, zm_A, zd_B, zm_B
 
     def decode(self, zd: torch.Tensor, zm: torch.Tensor) -> torch.Tensor:
-        return torch.sigmoid(zd @ zm.T)
+        if self.decoder_type == "dot":
+            return torch.sigmoid(zd @ zm.T)
+        return torch.sigmoid((self.ln_d(zd) @ self.W @ self.ln_m(zm).T) / self.scale + self.bias)
 
     def forward(self, X: torch.Tensor, ei_h: torch.Tensor,
                 FD: torch.Tensor, FM: torch.Tensor,
@@ -94,3 +109,7 @@ class SGAT_CLMDA(nn.Module):
         if hasattr(self.enc_A, 'get_edge_sparsity'):
             return self.enc_A.get_edge_sparsity(threshold)
         return 0.0
+
+# Aliases
+NGAT_CLMDA = SGAT_CLMDA
+FinalSGAT = SGAT_CLMDA

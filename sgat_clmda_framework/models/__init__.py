@@ -1,9 +1,15 @@
-from .layers import AdaptiveNodeGatedGAT, DifferentiableEdgeGatedGAT
+from .sgat_model import SGAT_CLMDA, NGAT_CLMDA, FinalSGAT
+from .layers import NormGatedAttention, DifferentiableEdgeGating
 from .encoders import ParallelCrossLevelEncoder, SerialCrossLevelEncoder, GCNOnlyEncoder, GATOnlyEncoder
-from .sgat_model import SGAT_CLMDA
 
 __all__ = [
-    'AdaptiveNodeGatedGAT', 'DifferentiableEdgeGatedGAT',
-    'ParallelCrossLevelEncoder', 'SerialCrossLevelEncoder',
-    'GCNOnlyEncoder', 'GATOnlyEncoder', 'SGAT_CLMDA'
+    "SGAT_CLMDA",
+    "NGAT_CLMDA",
+    "FinalSGAT",
+    "NormGatedAttention",
+    "DifferentiableEdgeGating",
+    "ParallelCrossLevelEncoder",
+    "SerialCrossLevelEncoder",
+    "GCNOnlyEncoder",
+    "GATOnlyEncoder"
 ]

@@ -76,3 +76,8 @@ class DifferentiableEdgeGatedGAT(nn.Module):
         if self.last_edge_weights is None:
             return 0.0
         return float((self.last_edge_weights < threshold).float().mean().item() * 100)
+
+
+# Canonical Aliases (as named in revised manuscript)
+NormGatedAttention = AdaptiveNodeGatedGAT
+DifferentiableEdgeGating = DifferentiableEdgeGatedGAT

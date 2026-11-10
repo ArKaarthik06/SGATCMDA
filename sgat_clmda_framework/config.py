@@ -10,12 +10,13 @@ class Config:
     data_path: str = os.path.join(workspace_dir, "HMDAD.txt")
     output_dir: str = os.path.join(workspace_dir, "sgat_clmda_outputs")
     
-    # Model Architecture
+    # Model Architecture (NGAT-CLMDA / FinalSGAT)
     hidden_dim: int = 256
     out_dim: int = 64
-    n_layers: int = 2
+    n_layers: int = 3
     heads: int = 4
-    dropout: float = 0.4
+    dropout: float = 0.3
+    decoder_type: str = "bilinear"  # Options: 'bilinear' (final model), 'dot' (ablation)
     
     # Sparsification / Gating Hyperparameters
     init_tau: float = 0.1
@@ -24,18 +25,18 @@ class Config:
     
     # Contrastive Learning Hyperparameters
     use_contrastive: bool = True
-    cl_weight: float = 0.1
-    cl_temperature: float = 0.5
+    cl_weight: float = 0.05
+    cl_temperature: float = 0.2
     cl_mode: str = "both"  # Options: 'both', 'disease_only', 'microbe_only', 'none'
     
     # Training Parameters
-    epochs: int = 400
-    learning_rate: float = 1e-3
+    epochs: int = 120
+    learning_rate: float = 0.002
     weight_decay: float = 1e-4
-    patience: int = 50
+    patience: int = 25
     k_folds: int = 5
-    seed: int = 42
-    multi_seeds: List[int] = field(default_factory=lambda: [42, 123, 456, 789, 2024])
+    seed: int = 101
+    multi_seeds: List[int] = field(default_factory=lambda: [101, 102, 103, 104, 105, 106, 107, 108, 109, 110])
     
     # Hardware
     device: str = "cuda"  # auto-detected at runtime
