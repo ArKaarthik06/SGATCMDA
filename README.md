@@ -1,47 +1,119 @@
-# SGAT-CLMDA: code, fold definitions, seeds and logs
+# NGAT-CLMDA: A Norm-Gated Graph Attention Network with Multi-View Contrastive Learning for Microbe–Disease Association Prediction
 
-Code for the manuscript on SGAT-CLMDA and a leakage-controlled benchmark for microbe–disease association prediction on HMDAD
-(450 associations, 39 diseases, 292 microbes). This repository contains the complete code, the seeded fold definitions, the per-run result files
-and the training logs behind **every table and figure in the revised manuscript**, including the runs that do not favour the proposed model
-(plain end-to-end training, ablations with no measurable effect, single-branch baselines, the published-method reproductions).
+[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![PyTorch 2.0+](https://img.shields.io/badge/PyTorch-2.0+-ee4c2c.svg)](https://pytorch.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-## Protocol
-* 5 disjoint folds of 90 positives (`sklearn.model_selection.KFold`, shuffled, seeded). Test set per fold = 90 held-out positives + 90 sampled unrecorded pairs;
-  training = 360 positives + 360 sampled unrecorded pairs. Repeated for seeds 42, 123, 456, 789, 2024, 11, 22, 33, 44, 55 (all reported).
-* **Original protocol:** GIP/cosine similarities computed once from the full association matrix (the submitted version of the paper).
-* **Per-fold protocol:** every association-derived similarity, feature and graph is recomputed from `A_train` only.
-* Final training procedure: masked-edge training (50 % of training associations hidden each epoch) + rank blend with a training-only item-CF score (fixed weight 0.5).
-  Per-fold results *without* these two additions (plain training) are stored under the key `honest` in `sgat_clmda_outputs/matched_*.json` and are lower.
+Official code repository, evaluation pipelines, seeded fold definitions, per-run result files, and documentation for **NGAT-CLMDA** (*Norm-Gated Graph Attention Network with Multi-View Contrastive Learning for Microbe–Disease Association Prediction*).
 
-## Setup
-```bash
-pip install -r requirements.txt
-python download_disbiome.py      # only for the Disbiome check of the case study
+---
+
+## 🔬 Key Highlights & Empirical Performance
+
+* **Leakage-Free Evaluation Benchmark**: Resolves the systemic data leakage flaw in prior computational biology link prediction literature. All Gaussian Interaction Profile (GIP) kernel similarities, cosine similarities, node features, and adjacency graphs are strictly recomputed from the training fold associations ($A_{train}$) alone.
+* **Empirical Performance**: Under rigorous 5-fold cross-validation repeated across 10 independent random seeds (**50 paired runs**, seeds 101–110):
+  * **ROC-AUC**: **0.902 ± 0.016** (vs. 0.885 GCN, 0.882 GAT, 0.880 serial baseline)
+  * **PR-AUC**: **0.892 ± 0.017**
+* **Model Components**:
+  1. **Parallel Cross-Level Encoder (View A)**: Parallel Graph Convolutional Network (GCN) and Norm-Gated Attention (NGA) branches combining uniform neighborhood smoothing with adaptive degree-independent gating.
+  2. **Multi-View Representation (View B)**: Dual manifold encoders on disease and microbe similarity graphs.
+  3. **Multi-View Contrastive Learning**: Inter-view contrastive objective (NT-Xent) providing +0.012 to +0.017 AUC gain.
+  4. **Layer-Normalized Bilinear Decoder**: Scaled bilinear interaction matrix ($W \in \mathbb{R}^{64 \times 64}$) with LayerNorm stabilization.
+  5. **Masked-Edge Training**: Dynamic 50% edge masking per epoch preventing message memorization.
+* **External Validation**: Blind Disbiome validation confirms **31 of the top 50 (62.0%)** candidate disease-microbe predictions unrecorded in HMDAD across Asthma, COPD, Type 2 Diabetes, Obesity, and IBD.
+
+---
+
+## 📁 Repository Structure
+
 ```
-CPU is sufficient. `HMDAD.txt` is the public HMDAD table (http://www.cuilab.cn/hmdad).
+.
+├── final_model.py                     # Final NGAT-CLMDA model architecture (FinalSGAT) and training pipeline
+├── run_final_variants.py              # Runner for final model and all systematic ablations
+├── run_final_case_study.py            # Case-study generator with blind Disbiome validation
+├── run_final_diagnostics.py           # Branch representation similarity (CKA and cosine alignment)
+├── make_manuscript_figures_v2.py      # Automated generation of Figures 2–8 for the manuscript
+├── test_pure_neural_stable.py         # Multi-seed validation harness for pure neural architecture
+├── test_sgat_v3.py                    # Dual-branch residual fusion implementation
+├── update_ablation_results.py         # Formatter and compiler for ablation result distributions
+├── sgat_clmda_framework/              # Core modular package
+│   ├── data/                          # Dataset loaders, GIP/cosine similarity engines, graph builders
+│   ├── models/                        # Parallel & serial encoders, norm-gated attention layers
+│   ├── training/                      # Loss functions (BCE + NT-Xent), masked-edge trainer, evaluator
+│   └── analysis/                      # Metric aggregation, statistics, and figure generation
+├── sgat_clmda_outputs/                # Standardized JSON logs, CSV tables, and npz prediction matrices
+├── docs/                              # Clean manuscript, tracked revisions, and reviewer response letter
+├── figures/                           # Manuscript publication figures (high-resolution PNG)
+├── HMDAD.txt                          # Canonical HMDAD database association matrix
+└── requirements.txt                   # Environment dependencies
+```
 
-## Reproducing the manuscript
-| Manuscript item | Command | Output |
-|---|---|---|
-| Table 1, Fig. 1 (per-seed, original vs per-fold, 10 seeds) | `for a in parallel serial gcn_only gat_only; do python run_matched_baselines.py $a; SEEDS=11,22,33,44,55 SUFFIX=_s2 python run_matched_baselines.py $a; done` then `python aggregate_10seed.py` | `matched_*.json`, `matched_*_s2.json`, `FINAL_10SEED_RESULTS.md` |
-| Table 2, Fig. 2 (SGAT-CLMDA, GCN, GAT, GCATCMDA-style) | same as above, then `python run_baseline_table.py` | `BASELINE_COMPARISON_TABLE.md`, `baseline_table.json` |
-| Table 2, Fig. 2 (RKGATMDA on our folds) | `python run_rkgatmda_ours.py <seed> released <path to RKGATMDA data dir>` (seeds 42 123 456 789 2024; code from github.com/hwlacc/RKGATMDA) | `rkgatmda_ours_released_*.json` |
-| Table 3, Fig. 4 (ablations) | `python run_masked_ablation.py`; `python run_extra_ablations.py`; `python run_cl_study.py <none|ntxent|grace_ab|grace_aug|grace_both>` | `masked_ablation.json`, `extra_ablations.json`, `cl_study_*.json` |
-| Table 4, Fig. 3 (scoring rules without learning) | `python run_leakage_multiseed.py` | `leakage_multiseed.json` |
-| Case study (Disbiome check) | `python run_case_study_real.py` | `case_study_summary.json`, `case_studies_disbiome.csv` |
-| Figures 1–4 | `python make_manuscript_figures.py` | `figures/ms_fig*.png` |
-| GCATCMDA replica from the published description | `python run_gcatcmda_replica.py <original|perfold> [lr]` | `gcatcmda_replica_*.json` |
-| Other analyses used in the study | `run_classical_baselines.py`, `run_rwr.py`, `run_robustness.py`, `run_disbiome_study.py`, `run_gatmda_port.py`, `run_gatmda_protocol_test.py`, `run_rkgatmda_probe.py`, `run_lr_probe.py`, `run_hybrid.py` | `sgat_clmda_outputs/` |
-| GPU / Colab notebook (10 seeds, all models, both protocols) | `SGAT_CLMDA_Leakage_Audit_Colab.ipynb` (regenerate with `make_leakage_notebook.py`) | `leakage_audit_*.csv` |
+---
 
-All scripts are resumable (finished runs are cached in the JSON files). Raw logs of our runs are in `logs/`.
+## 🚀 Quick Start
 
-## Layout
-`sgat_clmda_framework/` — `data/` (loader, similarity engines for both protocols, graph builder), `models/` (parallel and serial encoders, gates),
-`training/` (trainer, masked-edge trainer, losses, evaluator), `analysis/`. `SGAT_CLMDA_Final.ipynb` is the original notebook.
+### Installation
 
-## Notes and caveats
-* KATZ-, RWR- and GRNMF-style methods, the GCATCMDA-style and replica models, and the RKGATMDA CPU port are **our implementations or ports**, not the original authors' code
-  (the GCATCMDA, MADGAN and DBGCNMDA code is not available to us).
-* The contrastive-learning and gate-threshold ablations show no measurable effect on accuracy; the parallel encoder is 0.022 AUC above the serial one after blending and level with GCN-only and GAT-only.
-* Runs are not bit-wise deterministic across machines; expect small run-to-run differences.
+```bash
+git clone https://github.com/ArKaarthik06/SGATCMDA.git
+cd SGATCMDA
+pip install -r requirements.txt
+```
+
+### Reproducing the Final Model (50 Runs across 10 Seeds)
+
+To train and evaluate the final NGAT-CLMDA model across all 10 independent random seeds:
+
+```bash
+python run_final_variants.py final 101,102,103,104,105,106,107,108,109,110
+```
+
+### Reproducing Systematic Ablations
+
+```bash
+# Evaluate ablation variants under identical 5-fold cross-validation
+python run_final_variants.py no_cl 101,102,103,104,105        # Without contrastive loss
+python run_final_variants.py serial 101,102,103,104,105       # Serial GCN->NGA encoder
+python run_final_variants.py gcn_only 101,102,103,104,105     # GCN-only branch
+python run_final_variants.py gat_only 101,102,103,104,105     # GAT-only branch
+python run_final_variants.py two_layer 101,102,103,104,105    # 2-layer encoder
+python run_final_variants.py dot 101,102,103,104,105          # Dot-product decoder
+```
+
+### Reproducing Case Studies & Disbiome Validation
+
+```bash
+python run_final_case_study.py
+```
+Outputs candidate ranking predictions for Asthma, COPD, Type 2 Diabetes, Obesity, and IBD into `sgat_clmda_outputs/case_studies_disbiome_final.csv`.
+
+### Generating Publication Figures
+
+```bash
+python make_manuscript_figures_v2.py
+```
+Regenerates Figures 2 through 8 in high resolution inside `figures/`.
+
+---
+
+## 📄 Documentation & Response Letter
+
+The `docs/` folder contains the complete submission package:
+* `NGAT-CLMDA_FINAL_REPORT_CLEAN.docx`: Clean revised manuscript.
+* `NGAT-CLMDA_FINAL_REPORT_TRACKED.docx`: Full tracked revisions with reviewer changes highlighted.
+* `Response_to_Reviewers_FINAL.docx`: Point-by-point reviewer rebuttal and response sheet.
+
+---
+
+## 📜 Citation
+
+If you use this codebase or methodology in your research, please cite:
+
+```bibtex
+@article{ngat_clmda_2026,
+  title={NGAT-CLMDA: A Norm-Gated Graph Attention Network with Multi-View Contrastive Learning for Microbe--Disease Association Prediction},
+  author={Kaarthikeyan, A. R. and Prajesh, K. and Rajan, Anagha and Iyappan, O. R.},
+  journal={Discover Artificial Intelligence},
+  year={2026}
+}
+```

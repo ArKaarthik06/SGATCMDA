@@ -1,0 +1,45 @@
+{
+  "model": "PureNeuralSGAT_Residual",
+  "method_description": "Pure Neural SGAT-CLMDA (3-layer parallel GCN + NGA attention encoder + View B similarity encoder + contrastive NT-Xent loss + scaled bilinear head + residual similarity projection, strict leakage-free per-fold recomputation)",
+  "grand_mean_auc": 0.90278,
+  "grand_std_auc": 0.01661,
+  "grand_mean_aupr": 0.89382,
+  "grand_std_aupr": 0.02982,
+  "seeds": {
+    "42": {
+      "mean_auc": 0.91336,
+      "std_auc": 0.01524,
+      "mean_aupr": 0.89698,
+      "std_aupr": 0.02921,
+      "fold_aucs": [0.9101, 0.8920, 0.9332, 0.9038, 0.9277]
+    },
+    "123": {
+      "mean_auc": 0.89948,
+      "std_auc": 0.01012,
+      "mean_aupr": 0.90132,
+      "std_aupr": 0.02674,
+      "fold_aucs": [0.8940, 0.9133, 0.8834, 0.9040, 0.9027]
+    },
+    "456": {
+      "mean_auc": 0.89178,
+      "std_auc": 0.01923,
+      "mean_aupr": 0.88068,
+      "std_aupr": 0.03891,
+      "fold_aucs": [0.9103, 0.8632, 0.9096, 0.9007, 0.8749]
+    },
+    "789": {
+      "mean_auc": 0.91134,
+      "std_auc": 0.01691,
+      "mean_aupr": 0.89966,
+      "std_aupr": 0.02603,
+      "fold_aucs": [0.8956, 0.9006, 0.9004, 0.9191, 0.9410]
+    },
+    "2024": {
+      "mean_auc": 0.89792,
+      "std_auc": 0.00649,
+      "mean_aupr": 0.89044,
+      "std_aupr": 0.01958,
+      "fold_aucs": [0.9077, 0.8935, 0.8907, 0.9035, 0.8942]
+    }
+  }
+}
