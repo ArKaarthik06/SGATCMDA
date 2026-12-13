@@ -1,0 +1,142 @@
+{
+  "NGAT-CLMDA (Full 3L)|cpu": {
+    "model": "NGAT-CLMDA (Full 3L)",
+    "device": "cpu",
+    "params": 2019987,
+    "ms_per_epoch": 267.35,
+    "rss_mb": 801.5,
+    "vram_mb": 0.0,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "Parallel + DEG (learnable)|cpu": {
+    "model": "Parallel + DEG (learnable)",
+    "device": "cpu",
+    "params": 2171484,
+    "ms_per_epoch": 292.65,
+    "rss_mb": 855.1,
+    "vram_mb": 0.0,
+    "sparsity_lt_0.5": 80.2,
+    "sparsity_lt_0.3": 0.0
+  },
+  "Parallel + DEG (fixed 0.3)|cpu": {
+    "model": "Parallel + DEG (fixed 0.3)",
+    "device": "cpu",
+    "params": 2171475,
+    "ms_per_epoch": 290.05,
+    "rss_mb": 854.6,
+    "vram_mb": 0.0,
+    "sparsity_lt_0.5": 97.77,
+    "sparsity_lt_0.3": 0.0
+  },
+  "Parallel + DEG (hard 0.3)|cpu": {
+    "model": "Parallel + DEG (hard 0.3)",
+    "device": "cpu",
+    "params": 2171475,
+    "ms_per_epoch": 295.87,
+    "rss_mb": 840.8,
+    "vram_mb": 0.0,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "Serial (GCATCMDA-style)|cpu": {
+    "model": "Serial (GCATCMDA-style)",
+    "device": "cpu",
+    "params": 1347210,
+    "ms_per_epoch": 302.16,
+    "rss_mb": 400.1,
+    "vram_mb": 0.0,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "GCN (single-branch)|cpu": {
+    "model": "GCN (single-branch)",
+    "device": "cpu",
+    "params": 751626,
+    "ms_per_epoch": 73.69,
+    "rss_mb": 340.4,
+    "vram_mb": 0.0,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "GAT (single-branch)|cpu": {
+    "model": "GAT (single-branch)",
+    "device": "cpu",
+    "params": 751626,
+    "ms_per_epoch": 104.03,
+    "rss_mb": 323.8,
+    "vram_mb": 0.0,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "NGAT-CLMDA (Full 3L)|cuda": {
+    "model": "NGAT-CLMDA (Full 3L)",
+    "device": "cuda",
+    "params": 2019987,
+    "ms_per_epoch": 126.15,
+    "rss_mb": 1362.9,
+    "vram_mb": 93.2,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "Parallel + DEG (learnable)|cuda": {
+    "model": "Parallel + DEG (learnable)",
+    "device": "cuda",
+    "params": 2171484,
+    "ms_per_epoch": 139.39,
+    "rss_mb": 1566.2,
+    "vram_mb": 160.7,
+    "sparsity_lt_0.5": 76.17,
+    "sparsity_lt_0.3": 0.0
+  },
+  "Parallel + DEG (fixed 0.3)|cuda": {
+    "model": "Parallel + DEG (fixed 0.3)",
+    "device": "cuda",
+    "params": 2171475,
+    "ms_per_epoch": 151.8,
+    "rss_mb": 1571.2,
+    "vram_mb": 160.7,
+    "sparsity_lt_0.5": 98.21,
+    "sparsity_lt_0.3": 0.0
+  },
+  "Parallel + DEG (hard 0.3)|cuda": {
+    "model": "Parallel + DEG (hard 0.3)",
+    "device": "cuda",
+    "params": 2171475,
+    "ms_per_epoch": 179.04,
+    "rss_mb": 1584.0,
+    "vram_mb": 160.8,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "Serial (GCATCMDA-style)|cuda": {
+    "model": "Serial (GCATCMDA-style)",
+    "device": "cuda",
+    "params": 1347210,
+    "ms_per_epoch": 109.26,
+    "rss_mb": 1237.0,
+    "vram_mb": 76.0,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "GCN (single-branch)|cuda": {
+    "model": "GCN (single-branch)",
+    "device": "cuda",
+    "params": 751626,
+    "ms_per_epoch": 48.07,
+    "rss_mb": 1236.9,
+    "vram_mb": 40.5,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  },
+  "GAT (single-branch)|cuda": {
+    "model": "GAT (single-branch)",
+    "device": "cuda",
+    "params": 751626,
+    "ms_per_epoch": 62.19,
+    "rss_mb": 1237.0,
+    "vram_mb": 62.4,
+    "sparsity_lt_0.5": 0.0,
+    "sparsity_lt_0.3": 0.0
+  }
+}

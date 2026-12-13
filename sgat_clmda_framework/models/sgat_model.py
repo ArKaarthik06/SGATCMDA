@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 import numpy as np
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, Optional
 from .encoders import ParallelCrossLevelEncoder, SerialCrossLevelEncoder, GCNOnlyEncoder, GATOnlyEncoder
 
 class SGAT_CLMDA(nn.Module):
@@ -10,7 +10,7 @@ class SGAT_CLMDA(nn.Module):
     Combines:
       - Dual-view graph encoding (View A: Heterogeneous, View B: Disjoint Similarity)
       - 3-Layer Parallel GCN + NGA Dual-Branch architecture (or configurable Serial / Ablation mode)
-      - Adaptive node norm gating (or differentiable edge gating)
+      - Adaptive node norm gating (or differentiable edge gating with learnable/fixed/hard threshold)
       - Dual-View Contrastive Learning (NT-Xent)
       - Layer-Normalized Scaled Bilinear Link Prediction Head (or Dot-product for ablation)
     """
@@ -21,7 +21,9 @@ class SGAT_CLMDA(nn.Module):
                  architecture: str = "parallel",
                  encoder_type: str = "full",
                  decoder_type: str = "bilinear",
-                 init_tau: float = 0.1):
+                 init_tau: float = 0.1,
+                 freeze_tau: bool = False,
+                 hard_threshold: Optional[float] = None):
         super().__init__()
         self.nd = nd
         self.nm = nm
@@ -31,7 +33,6 @@ class SGAT_CLMDA(nn.Module):
         self.encoder_type = encoder_type
         self.decoder_type = decoder_type
 
-        # Select encoder variant
         if encoder_type == "gcn_only":
             enc_fn = lambda in_d: GCNOnlyEncoder(in_d, hidden, out_dim, n_layers, dropout)
         elif encoder_type == "gat_only":
@@ -41,7 +42,8 @@ class SGAT_CLMDA(nn.Module):
         else:
             enc_fn = lambda in_d: ParallelCrossLevelEncoder(
                 in_d, hidden, out_dim, n_layers, heads, dropout,
-                edge_gating_mode=edge_gating_mode, init_tau=init_tau)
+                edge_gating_mode=edge_gating_mode, init_tau=init_tau,
+                freeze_tau=freeze_tau, hard_threshold=hard_threshold)
 
         self.enc_A = enc_fn(feat_dim)
         self.enc_B_d = enc_fn(nd)
@@ -58,7 +60,6 @@ class SGAT_CLMDA(nn.Module):
             nn.ReLU()
         )
 
-        # Decoder Head: Scaled Bilinear Head with LayerNorm (Zero gradient saturation)
         if decoder_type == "bilinear":
             self.ln_d = nn.LayerNorm(out_dim)
             self.ln_m = nn.LayerNorm(out_dim)
@@ -106,10 +107,11 @@ class SGAT_CLMDA(nn.Module):
         return []
 
     def get_edge_sparsity(self, threshold: float = 0.5) -> float:
-        if hasattr(self.enc_A, 'get_edge_sparsity'):
-            return self.enc_A.get_edge_sparsity(threshold)
-        return 0.0
+        sparsities = []
+        for enc in (self.enc_A, self.enc_B_d, self.enc_B_m):
+            if hasattr(enc, 'get_edge_sparsity'):
+                sparsities.append(enc.get_edge_sparsity(threshold))
+        return float(np.mean(sparsities)) if sparsities else 0.0
 
-# Aliases
 NGAT_CLMDA = SGAT_CLMDA
 FinalSGAT = SGAT_CLMDA

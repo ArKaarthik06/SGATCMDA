@@ -15,11 +15,11 @@ class SimilarityEngine:
         Compute Gaussian Interaction Profile (GIP) kernel similarity.
         profiles: shape (n_samples, feature_dim)
         """
-        norms = np.sum(profiles**2, axis=1)
+        p = np.asarray(profiles, dtype=np.float32)
+        norms = np.sum(p * p, axis=1)
         mean_norm = np.mean(norms)
         lam = 1.0 / (mean_norm + 1e-8) if mean_norm > 0 else 1.0
-        diff = profiles[:, None, :] - profiles[None, :, :]
-        dist_sq = np.sum(diff**2, axis=-1)
+        dist_sq = np.maximum(norms[:, None] + norms[None, :] - 2.0 * (p @ p.T), 0.0)
         return np.exp(-lam * dist_sq).astype(np.float32)
 
     @staticmethod
@@ -28,11 +28,12 @@ class SimilarityEngine:
         Compute Cosine similarity. Handles zero-norm profiles safely.
         profiles: shape (n_samples, feature_dim)
         """
-        norms = np.linalg.norm(profiles, axis=1, keepdims=True)
+        p = np.asarray(profiles, dtype=np.float32)
+        norms = np.linalg.norm(p, axis=1, keepdims=True)
         # Avoid division by zero for unassociated nodes in training fold
         non_zero_mask = (norms > 1e-8)
-        normed = np.zeros_like(profiles)
-        np.divide(profiles, norms, out=normed, where=non_zero_mask)
+        normed = np.zeros_like(p)
+        np.divide(p, norms, out=normed, where=non_zero_mask)
         
         sim = normed @ normed.T
         sim = np.clip(sim.astype(np.float32), 0.0, 1.0)

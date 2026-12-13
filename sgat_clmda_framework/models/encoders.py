@@ -3,18 +3,18 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 from torch_geometric.nn import GCNConv, GATConv
-from typing import List, Tuple, Dict
+from typing import List, Tuple, Optional
 from .layers import AdaptiveNodeGatedGAT, DifferentiableEdgeGatedGAT
 
 class ParallelCrossLevelEncoder(nn.Module):
     """
-    Parallel GCN + SAGA Dual-Branch Encoder with Adaptive Gated Cross-Branch Fusion (AG-Fusion).
-    Both branches run in parallel on the same hidden state h at every layer,
-    adaptively fused via channel-wise gating and stabilized by LayerNorm residual connections.
+    Parallel GCN + NGA Dual-Branch Encoder with Adaptive Gated Cross-Branch Fusion.
+    Supports NGA (node norm gating) or DEG (differentiable edge gating, learnable/fixed/hard).
     """
     def __init__(self, in_dim: int, hidden: int, out_dim: int,
-                 n_layers: int = 2, heads: int = 4, dropout: float = 0.4,
-                 edge_gating_mode: str = "node_norm", init_tau: float = 0.1):
+                 n_layers: int = 3, heads: int = 4, dropout: float = 0.3,
+                 edge_gating_mode: str = "node_norm", init_tau: float = 0.1,
+                 freeze_tau: bool = False, hard_threshold: Optional[float] = None):
         super().__init__()
         self.n_layers = n_layers
         self.proj = nn.Sequential(
@@ -30,14 +30,19 @@ class ParallelCrossLevelEncoder(nn.Module):
         self.proj_layers = nn.ModuleList()
         self.res_norms = nn.ModuleList()
         
-        gat_cls = DifferentiableEdgeGatedGAT if edge_gating_mode == "differentiable_edge" else AdaptiveNodeGatedGAT
-        
         for i in range(n_layers):
             d_out = out_dim if i == n_layers - 1 else hidden
             self.gcn_layers.append(GCNConv(hidden, d_out))
-            self.gat_layers.append(gat_cls(hidden, d_out, heads=heads, dropout=dropout, init_tau=init_tau))
+            if edge_gating_mode in ("differentiable_edge", "differentiable_edge_hard"):
+                ht = hard_threshold if hard_threshold is not None else (0.3 if edge_gating_mode == "differentiable_edge_hard" else None)
+                self.gat_layers.append(DifferentiableEdgeGatedGAT(
+                    hidden, d_out, heads=heads, dropout=dropout,
+                    init_tau=init_tau, freeze_tau=freeze_tau, hard_threshold=ht))
+            else:
+                self.gat_layers.append(AdaptiveNodeGatedGAT(
+                    hidden, d_out, heads=heads, dropout=dropout,
+                    init_tau=init_tau, freeze_tau=freeze_tau))
             self.bn_layers.append(nn.LayerNorm(d_out))
-            # Adaptive channel-wise fusion gate between GCN and GAT branches
             self.fusion_gates.append(nn.Sequential(
                 nn.Linear(d_out * 2, d_out),
                 nn.Sigmoid()
@@ -60,14 +65,12 @@ class ParallelCrossLevelEncoder(nn.Module):
             h_gcn = F.dropout(h_gcn, p=self.drop, training=self.training)
             h_gat = self.gat_layers[i](h, edge_index)
             
-            # Adaptive Gated Cross-Branch Fusion
             gate = self.fusion_gates[i](torch.cat([h_gcn, h_gat], dim=-1))
             h_fused = gate * h_gcn + (1.0 - gate) * h_gat
             
             p = self.proj_layers[i]
             out.append(w[i] * F.elu(p(h_fused)))
             
-            # Normalized residual connection prevents representation explosion
             if h_fused.shape[-1] == h.shape[-1]:
                 h = self.res_norms[i](h + h_fused)
             else:
@@ -75,10 +78,6 @@ class ParallelCrossLevelEncoder(nn.Module):
         return sum(out)
 
     def get_branch_representations(self, x: torch.Tensor, edge_index: torch.Tensor) -> List[Tuple[torch.Tensor, torch.Tensor]]:
-        """
-        Extracts (h_gcn, h_gat) for each layer to compute CKA and Cosine similarity.
-        (Addressing Reviewer Comment 4)
-        """
         h = self.proj(x)
         reps = []
         for i in range(self.n_layers):
@@ -105,12 +104,9 @@ class ParallelCrossLevelEncoder(nn.Module):
 
 
 class SerialCrossLevelEncoder(nn.Module):
-    """
-    Serial GCN -> GAT Architecture (GCATCMDA baseline style).
-    GAT processes the output of GCN hierarchically (Addressing Reviewer Comment 4).
-    """
+    """Serial GCN -> GAT Architecture (GCATCMDA baseline style)."""
     def __init__(self, in_dim: int, hidden: int, out_dim: int,
-                 n_layers: int = 2, heads: int = 4, dropout: float = 0.4):
+                 n_layers: int = 3, heads: int = 4, dropout: float = 0.3):
         super().__init__()
         self.n_layers = n_layers
         self.proj = nn.Sequential(
@@ -139,7 +135,6 @@ class SerialCrossLevelEncoder(nn.Module):
         w = F.softmax(self.level_w, dim=0)
         out = []
         for i in range(self.n_layers):
-            # Serial: GCN first, then GAT on GCN output
             h_gcn = F.relu(self.gcn_layers[i](h, edge_index))
             h_gcn = F.dropout(h_gcn, p=self.drop, training=self.training)
             h_gat = F.elu(self.bn_layers[i](self.gat_layers[i](h_gcn, edge_index)))
@@ -156,7 +151,7 @@ class SerialCrossLevelEncoder(nn.Module):
 
 class GCNOnlyEncoder(nn.Module):
     """Ablation: GCN-only encoder."""
-    def __init__(self, in_dim: int, hidden: int, out_dim: int, n_layers: int = 2, dropout: float = 0.4):
+    def __init__(self, in_dim: int, hidden: int, out_dim: int, n_layers: int = 3, dropout: float = 0.3):
         super().__init__()
         self.proj = nn.Sequential(
             nn.Linear(in_dim, hidden),
@@ -184,7 +179,7 @@ class GCNOnlyEncoder(nn.Module):
 
 class GATOnlyEncoder(nn.Module):
     """Ablation: GAT-only encoder."""
-    def __init__(self, in_dim: int, hidden: int, out_dim: int, n_layers: int = 2, heads: int = 4, dropout: float = 0.4):
+    def __init__(self, in_dim: int, hidden: int, out_dim: int, n_layers: int = 3, heads: int = 4, dropout: float = 0.3):
         super().__init__()
         self.proj = nn.Sequential(
             nn.Linear(in_dim, hidden),

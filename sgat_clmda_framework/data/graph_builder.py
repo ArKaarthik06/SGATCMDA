@@ -10,7 +10,19 @@ class GraphBuilder:
     """
 
     @staticmethod
-    def build_hetero_network(A_mat: np.ndarray, SD_mat: np.ndarray, SM_mat: np.ndarray,
+    def _microbe_knn_edges(SM_mat: np.ndarray, k: int = 10, min_sim: float = 0.05) -> Tuple[np.ndarray, np.ndarray]:
+        nm = SM_mat.shape[0]
+        s = SM_mat.copy()
+        np.fill_diagonal(s, -1.0)
+        # Exact top-k matching np.argsort(s)[-k:] order-independently
+        idx = np.argsort(s, axis=1)[:, -k:]
+        rows = np.repeat(np.arange(nm), k)
+        cols = idx.reshape(-1)
+        mask = s[rows, cols] >= min_sim
+        return rows[mask], cols[mask]
+
+    @classmethod
+    def build_hetero_network(cls, A_mat: np.ndarray, SD_mat: np.ndarray, SM_mat: np.ndarray,
                              threshold: float = 0.3) -> Tuple[torch.Tensor, torch.Tensor]:
         nd = SD_mat.shape[0]
         nm = SM_mat.shape[0]
@@ -23,36 +35,27 @@ class GraphBuilder:
         Y[nd:, :nd] = A_mat.T
         Y[nd:, nd:] = SM_mat
         
-        src, dst = [], []
-        
-        # 1. Disease-Microbe association edges
+        # 1. Disease-Microbe association edges (both directions)
         dr, mc = np.where(A_mat == 1)
-        for d, m in zip(dr, mc):
-            src.extend([int(d), int(nd + m)])
-            dst.extend([int(nd + m), int(d)])
-            
+        dm_src = np.r_[dr, nd + mc]
+        dm_dst = np.r_[nd + mc, dr]
+        
         # 2. Disease-Disease similarity edges
-        r_d, c_d = np.where((SD_mat >= threshold) & (np.eye(nd) == 0))
-        for i, j in zip(r_d, c_d):
-            src.append(int(i))
-            dst.append(int(j))
-            
+        dd_src, dd_dst = np.where((SD_mat >= threshold) & (np.eye(nd) == 0))
+        
         # 3. Microbe-Microbe KNN similarity edges (top 10 with sim >= 0.05)
-        for i in range(nm):
-            s = SM_mat[i].copy()
-            s[i] = -1.0
-            top = np.argsort(s)[-10:]
-            for j in top:
-                if SM_mat[i, j] >= 0.05:
-                    src.append(int(nd + i))
-                    dst.append(int(nd + j))
-                    
-        edge_index = torch.tensor([src, dst], dtype=torch.long)
-        X = torch.tensor(Y, dtype=torch.float32)
+        mr, mc_knn = cls._microbe_knn_edges(SM_mat, k=10, min_sim=0.05)
+        mm_src = nd + mr
+        mm_dst = nd + mc_knn
+        
+        src = np.r_[dm_src, dd_src, mm_src].astype(np.int64)
+        dst = np.r_[dm_dst, dd_dst, mm_dst].astype(np.int64)
+        edge_index = torch.from_numpy(np.stack([src, dst], axis=0))
+        X = torch.from_numpy(Y)
         return X, edge_index
 
-    @staticmethod
-    def build_sim_networks(SD_mat: np.ndarray, SM_mat: np.ndarray,
+    @classmethod
+    def build_sim_networks(cls, SD_mat: np.ndarray, SM_mat: np.ndarray,
                            threshold: float = 0.3) -> Tuple[torch.Tensor, torch.Tensor]:
         nd = SD_mat.shape[0]
         nm = SM_mat.shape[0]
@@ -61,20 +64,12 @@ class GraphBuilder:
         r, c = np.where((SD_mat >= threshold) & (np.eye(nd) == 0))
         if len(r) == 0:
             r = c = np.arange(nd)
-        ei_d = torch.tensor(np.stack([r, c]), dtype=torch.long)
+        ei_d = torch.from_numpy(np.stack([r, c], axis=0).astype(np.int64))
         
         # Microbe similarity graph
-        src_m, dst_m = [], []
-        for i in range(nm):
-            s = SM_mat[i].copy()
-            s[i] = -1.0
-            top = np.argsort(s)[-10:]
-            for j in top:
-                if SM_mat[i, j] >= 0.05:
-                    src_m.append(i)
-                    dst_m.append(int(j))
-        if len(src_m) == 0:
-            src_m = dst_m = list(range(nm))
-        ei_m = torch.tensor([src_m, dst_m], dtype=torch.long)
+        mr, mc = cls._microbe_knn_edges(SM_mat, k=10, min_sim=0.05)
+        if len(mr) == 0:
+            mr = mc = np.arange(nm)
+        ei_m = torch.from_numpy(np.stack([mr, mc], axis=0).astype(np.int64))
         
         return ei_d, ei_m

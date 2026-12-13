@@ -33,26 +33,31 @@ def total_loss(pred: torch.Tensor, target: torch.Tensor,
                cl_mode: str = "both") -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """
     Combined classification and contrastive loss.
-    Supports modular CL ablation modes (Addressing Reviewer Comment 5):
-      - 'both'         : Full CL (Disease CL + Microbe CL) / 2
-      - 'disease_only' : Contrastive alignment on disease graph only
-      - 'microbe_only' : Contrastive alignment on microbe graph only
-      - 'none'         : BCE loss only
+    Supports modular CL ablation modes:
+      - 'both'             : Full CL (Disease CL + Microbe CL) / 2
+      - 'disease_only'     : Contrastive alignment on disease graph only
+      - 'microbe_only'     : Contrastive alignment on microbe graph only
+      - 'disease_shuffled' : Control where disease correspondences are randomly permuted (microbe aligned)
+      - 'none'             : BCE loss only
     """
     l_bce = bce_loss(pred, target)
     
     if cl_mode == "none" or lam_cl <= 0.0:
         return l_bce, l_bce, torch.tensor(0.0, device=pred.device)
     
-    l_cl_d = nt_xent_loss(zd_A, zd_B, tau=tau_cl) if cl_mode in ["both", "disease_only"] else torch.tensor(0.0, device=pred.device)
-    l_cl_m = nt_xent_loss(zm_A, zm_B, tau=tau_cl) if cl_mode in ["both", "microbe_only"] else torch.tensor(0.0, device=pred.device)
-    
-    if cl_mode == "both":
+    if cl_mode == "disease_shuffled":
+        perm = torch.randperm(zd_B.shape[0], device=zd_B.device)
+        l_cl_d = nt_xent_loss(zd_A, zd_B[perm], tau=tau_cl)
+        l_cl_m = nt_xent_loss(zm_A, zm_B, tau=tau_cl)
+        l_cl = (l_cl_d + l_cl_m) / 2.0
+    elif cl_mode == "both":
+        l_cl_d = nt_xent_loss(zd_A, zd_B, tau=tau_cl)
+        l_cl_m = nt_xent_loss(zm_A, zm_B, tau=tau_cl)
         l_cl = (l_cl_d + l_cl_m) / 2.0
     elif cl_mode == "disease_only":
-        l_cl = l_cl_d
+        l_cl = nt_xent_loss(zd_A, zd_B, tau=tau_cl)
     elif cl_mode == "microbe_only":
-        l_cl = l_cl_m
+        l_cl = nt_xent_loss(zm_A, zm_B, tau=tau_cl)
     else:
         l_cl = torch.tensor(0.0, device=pred.device)
         

@@ -1,5 +1,4 @@
 __pycache__/
 *.pyc
 *.pt
-external_data/
 .ipynb_checkpoints/
