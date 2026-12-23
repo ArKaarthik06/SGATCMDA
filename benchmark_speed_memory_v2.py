@@ -20,6 +20,7 @@ def bench_config(name, kw, dev, ds, sp):
     SDh, SMh = SE.compute_fold_similarities(A)
     X, ei = GraphBuilder.build_hetero_network(A, SDh, SMh, 0.3)
     ei_d, ei_m = GraphBuilder.build_sim_networks(SDh, SMh, 0.3)
+    ew_h, ew_d, ew_m = GraphBuilder.build_edge_weights(nd, ei, ei_d, ei_m, SDh, SMh, device=dev)
     X, ei = X.to(dev), ei.to(dev)
     ei_d, ei_m = ei_d.to(dev), ei_m.to(dev)
     SDt = torch.tensor(SDh, dtype=torch.float32, device=dev)
@@ -41,8 +42,8 @@ def bench_config(name, kw, dev, ds, sp):
     for _ in range(10):
         model.train()
         opt.zero_grad()
-        sc, zd, zm, zdA, zmA, zdB, zmB = model(X, ei, SDt, SMt, ei_d, ei_m)
-        l, _, _ = total_loss(sc[td, tm], ty, zdA, zdB, zmA, zmB, lam_cl=0.05, tau_cl=0.5)
+        sc, zd, zm, zdA, zmA, zdB, zmB = model(X, ei, SDt, SMt, ei_d, ei_m, ew_h=ew_h, ew_d=ew_d, ew_m=ew_m)
+        l, _, _ = total_loss(sc[td, tm], ty, zdA, zdB, zmA, zmB, lam_cl=0.05, tau_cl=0.1)
         l.backward()
         opt.step()
 
@@ -55,8 +56,8 @@ def bench_config(name, kw, dev, ds, sp):
     for _ in range(40):
         model.train()
         opt.zero_grad()
-        sc, zd, zm, zdA, zmA, zdB, zmB = model(X, ei, SDt, SMt, ei_d, ei_m)
-        l, _, _ = total_loss(sc[td, tm], ty, zdA, zdB, zmA, zmB, lam_cl=0.05, tau_cl=0.5)
+        sc, zd, zm, zdA, zmA, zdB, zmB = model(X, ei, SDt, SMt, ei_d, ei_m, ew_h=ew_h, ew_d=ew_d, ew_m=ew_m)
+        l, _, _ = total_loss(sc[td, tm], ty, zdA, zdB, zmA, zmB, lam_cl=0.05, tau_cl=0.1)
         l.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
@@ -69,7 +70,7 @@ def bench_config(name, kw, dev, ds, sp):
     # Measure gate distribution (<0.5 and <0.3) for DEG variants
     model.eval()
     with torch.no_grad():
-        _ = model(X, ei, SDt, SMt, ei_d, ei_m)
+        _ = model(X, ei, SDt, SMt, ei_d, ei_m, ew_h=ew_h, ew_d=ew_d, ew_m=ew_m)
         sp_05 = model.get_edge_sparsity(0.5)
         sp_03 = model.get_edge_sparsity(0.3)
 
@@ -89,7 +90,7 @@ def main():
     ds = DatasetLoader(Config().data_path, 42)
     sp = ds.get_kfold_splits(5, shuffle_seed=101)[0]
     configs = [
-        ("NGAT-CLMDA (Full 3L)", dict(n_layers=3, dropout=0.3, edge_gating_mode="node_norm", architecture="parallel", encoder_type="full", decoder_type="bilinear")),
+        ("NGAT-CLMDA (Full 3L)", dict(n_layers=3, dropout=0.3, edge_gating_mode="node_norm", architecture="parallel", encoder_type="full", decoder_type="bilinear", init_tau=0.3)),
         ("Parallel + DEG (learnable)", dict(n_layers=3, dropout=0.3, edge_gating_mode="differentiable_edge", architecture="parallel", encoder_type="full", decoder_type="bilinear", init_tau=0.1, freeze_tau=False)),
         ("Parallel + DEG (fixed 0.3)", dict(n_layers=3, dropout=0.3, edge_gating_mode="differentiable_edge", architecture="parallel", encoder_type="full", decoder_type="bilinear", init_tau=0.3, freeze_tau=True)),
         ("Parallel + DEG (hard 0.3)", dict(n_layers=3, dropout=0.3, edge_gating_mode="differentiable_edge_hard", architecture="parallel", encoder_type="full", decoder_type="bilinear", init_tau=0.3, freeze_tau=True, hard_threshold=0.3)),

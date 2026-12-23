@@ -49,6 +49,8 @@ def print_all_tables():
     print("TABLES 2 & 3: NGA vs Differentiable Edge Gating (DEG Fixed 0.3, Hard 0.3, Learnable; N=25)")
     print("=" * 95)
     gating_vars = ["full", "tau_frozen_0.3", "deg_learnable", "deg_fixed_0.3", "deg_hard_0.3"]
+    nga_ns_keys = [f"full|{s}|{f}" for s in S5 for f in range(5) if f"full|{s}|{f}" in abl]
+    nga_noisy = np.array([abl[k]["auc_noisy"] for k in nga_ns_keys])
     for var, n, ma, sa, mp, sp_, diff, wp, pp, ci in compare_variants(abl, "full", gating_vars, seeds=S5):
         keys = [f"{var}|{s}|{f}" for s in S5 for f in range(5) if f"{var}|{s}|{f}" in abl]
         noisy = [abl[k]["auc_noisy"] for k in keys if abl[k].get("auc_noisy") is not None]
@@ -57,7 +59,8 @@ def print_all_tables():
         ms = np.mean([abl[k]["ms_per_epoch"] for k in keys])
         ns = f"{np.mean(noisy):.4f} +/- {np.std(noisy):.4f}" if noisy else "n/a"
         pp_s = "—" if pp is None else f"{pp:.4f}"
-        print(f"{var:16s} | n={n:2d} | Clean={ma:.4f}+/-{sa:.4f} | Noisy(+15%)={ns:17s} | Params={par:,} | Spar(<0.5)={spar:5.1f}% | Perm p={pp_s}")
+        np_s = "—" if var == "full" or not noisy else f"{paired_permutation_test(np.array(noisy), nga_noisy)[1]:.4f}"
+        print(f"{var:16s} | n={n:2d} | Clean={ma:.4f}+/-{sa:.4f} | Noisy(+15%)={ns:17s} | Params={par:,} | Spar(<0.5)={spar:5.1f}% | CleanP={pp_s} | NoisyP={np_s}")
 
     print("\n" + "=" * 95)
     print("TABLES 4, 6 & 9: Core Architecture Comparison (10 Seeds = 50 Runs & 5 Seeds = 25 Runs)")
@@ -70,18 +73,18 @@ def print_all_tables():
             print(f"  {var:12s} | n={n:2d} | AUC={ma:.4f} +/- {sa:.4f} | AUPR={mp:.4f} +/- {sp_:.4f} | vs serial: Delta={diff:+.4f} Wilc p={wp_s} Perm p={pp_s}")
 
     print("\n" + "=" * 95)
-    print("TABLE 7: Per-Seed Mean AUC of NGAT-CLMDA (5 Folds per Seed, Honest vs Leaky)")
+    print("TABLE 7: Per-Seed Mean AUC of NGAT-CLMDA (5 Folds per Seed, Per-Fold Similarity vs Full-Matrix Projection)")
     print("=" * 95)
-    for label, var in [("Per-fold recomputation (honest)", "full"), ("Full-matrix similarities (leaky)", "full_leaky")]:
+    for label, var in [("Per-fold similarity calculation", "full"), ("Full-matrix similarity projection", "full_leaky")]:
         means = []
         for s in S10:
             vals = [abl[f"{var}|{s}|{f}"]["auc"] for f in range(5) if f"{var}|{s}|{f}" in abl]
             means.append(f"{s}:{np.mean(vals):.4f}" if len(vals) == 5 else f"{s}:n/a")
         all_v = [abl[f"{var}|{s}|{f}"]["auc"] for s in S10 for f in range(5) if f"{var}|{s}|{f}" in abl]
-        print(f"{label:32s} | " + " ".join(means) + f" | Overall={np.mean(all_v):.4f} +/- {np.std(all_v):.4f} (n={len(all_v)})")
+        print(f"{label:35s} | " + " ".join(means) + f" | Overall={np.mean(all_v):.4f} +/- {np.std(all_v):.4f} (n={len(all_v)})")
 
     print("\n" + "=" * 95)
-    print("TABLE 8: Expanded Head-to-Head Baseline Comparison (Honest vs Leaky)")
+    print("TABLE 8: Expanded Head-to-Head Baseline Comparison (Full-Matrix Projection vs Per-Fold Similarity)")
     print("=" * 95)
     for var_h, var_l, name in [
         ("full", "full_leaky", "NGAT-CLMDA (Our Model)"),
@@ -93,7 +96,7 @@ def print_all_tables():
         vl = [abl[f"{var_l}|{s}|{f}"] for s in S10 for f in range(5) if f"{var_l}|{s}|{f}" in abl]
         h_s = f"{np.mean([x['auc'] for x in vh]):.4f}+/-{np.std([x['auc'] for x in vh]):.4f} (AUPR {np.mean([x['aupr'] for x in vh]):.4f}, n={len(vh)})" if vh else "pending"
         l_s = f"{np.mean([x['auc'] for x in vl]):.4f}+/-{np.std([x['auc'] for x in vl]):.4f} (AUPR {np.mean([x['aupr'] for x in vl]):.4f}, n={len(vl)})" if vl else "pending"
-        print(f"{name:28s} | Leaky: {l_s:38s} | Honest: {h_s}")
+        print(f"{name:28s} | Full-Matrix: {l_s:38s} | Per-Fold: {h_s}")
 
     base_methods = sorted({k.split("|")[0] for k in base})
     for bm in base_methods:
@@ -101,14 +104,14 @@ def print_all_tables():
         vl = [v for k, v in base.items() if k.startswith(f"{bm}|leaky|")]
         h_s = f"{np.mean([x['auc'] for x in vh]):.4f}+/-{np.std([x['auc'] for x in vh]):.4f} (AUPR {np.mean([x['aupr'] for x in vh]):.4f}, n={len(vh)})" if vh else "pending"
         l_s = f"{np.mean([x['auc'] for x in vl]):.4f}+/-{np.std([x['auc'] for x in vl]):.4f} (AUPR {np.mean([x['aupr'] for x in vl]):.4f}, n={len(vl)})" if vl else "pending"
-        print(f"{bm:28s} | Leaky: {l_s:38s} | Honest: {h_s}")
+        print(f"{bm:28s} | Full-Matrix: {l_s:38s} | Per-Fold: {h_s}")
 
     print("\n" + "=" * 95)
     print("TABLE 10: Systematic Ablation on Final 3-Layer NGAT-CLMDA")
     print("=" * 95)
     for label, vars_list, seeds in [
         ("Core & CL (N=50, Seeds 101-110)", ["full", "no_cl", "disease_only", "microbe_only", "disease_shuffled", "serial", "gcn_only", "gat_only"], S10),
-        ("Extended Variants (N=25, Seeds 101-105)", ["full", "tau_cl_0.1", "tau_cl_0.2", "tau_cl_1.0", "tau_frozen_0.1", "tau_frozen_0.3", "sim_gip_only", "sim_cosine_only", "two_layer", "dot_decoder", "deg_learnable", "deg_fixed_0.3", "deg_hard_0.3"], S5),
+        ("Extended Variants (N=25, Seeds 101-105)", ["full", "tau_cl_0.2", "tau_cl_0.5", "tau_cl_1.0", "tau_frozen_0.1", "tau_frozen_0.3", "sim_gip_only", "sim_cosine_only", "two_layer", "dot_decoder", "deg_learnable", "deg_fixed_0.3", "deg_hard_0.3"], S5),
     ]:
         print(f"--- {label} ---")
         for var, n, ma, sa, mp, sp_, diff, wp, pp, ci in compare_variants(abl, "full", vars_list, seeds=seeds):
@@ -135,15 +138,28 @@ def print_all_tables():
             print(f"{dis:34s} | Disb={r['top10_validated']}/10 | Pop={r['popularity_top10_validated']}/10 | Rnd={r['random10_validated']}/10 | Base={r['pool_base_rate']*100:.1f}% | Jaccard={r['top10_seed_stability_jaccard_mean']:.2f}")
         print(f"TOTAL (All 5 Diseases)             | Disb={tot_v}/50 ({tot_v*2:.1f}%) | Pop={tot_p}/50 ({tot_p*2:.1f}%) | Rnd={tot_r}/50 ({tot_r*2:.1f}%)")
 
+    stab_path = O + "stability_201_210_raw.json"
+    if os.path.exists(stab_path):
+        stab = json.load(open(stab_path))
+        S20 = list(range(201, 211))
+        print("\n" + "=" * 95)
+        print("STABILITY ANALYSIS: Independent Test Seeds (201-210, N=50) & Pooled 100-Run Evaluation")
+        print("=" * 95)
+        for v in ["full", "disease_only", "no_cl"]:
+            a1 = np.array([abl[f"{v}|{s}|{f}"]["auc"] for s in S10 for f in range(5)])
+            a2 = np.array([stab[f"{v}|{s}|{f}"]["auc"] for s in S20 for f in range(5)])
+            pool = np.r_[a1, a2]
+            print(f"  {v:14s} | 101-110={a1.mean():.4f}+/-{a1.std():.4f} | 201-210={a2.mean():.4f}+/-{a2.std():.4f} | Pooled(100)={pool.mean():.4f}+/-{pool.std():.4f}")
+
 
 def run_all():
     py = sys.executable
     cmds = [
         [py, "export_splits.py"],
         [py, "run_ablation_suite_v2.py", "--variants", "full,no_cl,disease_only,microbe_only,disease_shuffled,serial,gcn_only,gat_only,full_leaky,serial_leaky,gcn_only_leaky,gat_only_leaky", "--seeds", "101,102,103,104,105,106,107,108,109,110", "--workers", "4"],
-        [py, "run_ablation_suite_v2.py", "--variants", "tau_cl_0.1,tau_cl_0.2,tau_cl_1.0,tau_frozen_0.1,tau_frozen_0.3,sim_gip_only,sim_cosine_only,two_layer,dot_decoder,deg_learnable,deg_fixed_0.3,deg_hard_0.3", "--seeds", "101,102,103,104,105", "--workers", "4"],
+        [py, "run_ablation_suite_v2.py", "--variants", "tau_cl_0.2,tau_cl_0.5,tau_cl_1.0,tau_frozen_0.1,tau_frozen_0.3,sim_gip_only,sim_cosine_only,two_layer,dot_decoder,deg_learnable,deg_fixed_0.3,deg_hard_0.3", "--seeds", "101,102,103,104,105", "--workers", "4"],
         [py, "run_classical_fast.py"],
-        [py, "run_sota_baselines_v2.py", "--methods", "gcatcmda_lr1e5,gcatcmda_lr1e3,gatmda,madgan,dbgcnmda,rkgatmda", "--protocols", "honest,leaky", "--seeds", "101,102,103,104,105", "--workers", "4"],
+        [py, "run_sota_baselines_v2.py", "--methods", "gcatcmda_lr1e5,gcatcmda_lr1e3,gatmda,madgan,dbgcnmda,rkgatmda", "--protocols", "honest,leaky", "--seeds", "101,102,103,104,105,106,107,108,109,110", "--workers", "4"],
         [py, "benchmark_speed_memory_v2.py"],
         [py, "make_manuscript_figures_v3.py"],
     ]

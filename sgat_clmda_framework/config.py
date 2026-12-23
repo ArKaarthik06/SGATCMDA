@@ -19,14 +19,14 @@ class Config:
     decoder_type: str = "bilinear"  # Options: 'bilinear' (final model), 'dot' (ablation)
     
     # Sparsification / Gating Hyperparameters
-    init_tau: float = 0.1
+    init_tau: float = 0.3
     sim_threshold: float = 0.3
     edge_gating_mode: str = "node_norm"  # Options: 'node_norm', 'differentiable_edge', 'both'
     
     # Contrastive Learning Hyperparameters
     use_contrastive: bool = True
     cl_weight: float = 0.05
-    cl_temperature: float = 0.2
+    cl_temperature: float = 0.1
     cl_mode: str = "both"  # Options: 'both', 'disease_only', 'microbe_only', 'none'
     
     # Training Parameters

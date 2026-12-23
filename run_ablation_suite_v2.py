@@ -18,45 +18,48 @@ from sklearn.metrics import roc_auc_score, average_precision_score
 # Variant specifications
 VARIANTS = {
     # Core & Contrastive Learning Ablations (50 runs: seeds 101-110)
-    "full":              dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=True),
-    "no_cl":             dict(cl_mode="none", lam_cl=0.00, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "disease_only":      dict(cl_mode="disease_only", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "microbe_only":      dict(cl_mode="microbe_only", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "disease_shuffled":  dict(cl_mode="disease_shuffled", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "full":              dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=True),
+    "no_cl":             dict(cl_mode="none", lam_cl=0.00, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "disease_only":      dict(cl_mode="disease_only", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "microbe_only":      dict(cl_mode="microbe_only", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "disease_shuffled":  dict(cl_mode="disease_shuffled", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
 
     # Temperature, Gate Threshold & Similarity Fusion Ablations on Final 3-Layer Model
-    "tau_cl_0.1":        dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "tau_cl_0.2":        dict(cl_mode="both", lam_cl=0.05, tau_cl=0.2, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "tau_cl_1.0":        dict(cl_mode="both", lam_cl=0.05, tau_cl=1.0, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "tau_frozen_0.1":    dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=True,  hard_thr=None, leaky=False, eval_noisy=False),
-    "tau_frozen_0.3":    dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=True,  hard_thr=None, leaky=False, eval_noisy=True),
-    "sim_gip_only":      dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="gip", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "sim_cosine_only":   dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="cos", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "tau_cl_0.2":        dict(cl_mode="both", lam_cl=0.05, tau_cl=0.2, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "tau_cl_0.5":        dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "tau_cl_1.0":        dict(cl_mode="both", lam_cl=0.05, tau_cl=1.0, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "tau_frozen_0.1":    dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=True,  hard_thr=None, leaky=False, eval_noisy=False),
+    "tau_frozen_0.3":    dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=True,  hard_thr=None, leaky=False, eval_noisy=True),
+    "sim_gip_only":      dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="gip", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "sim_cosine_only":   dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="cos", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
 
     # Architectural & Decoder Ablations
-    "two_layer":         dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=2, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "dot_decoder":       dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="dot",      arch="parallel", enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "serial":            dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="serial",   enc="full", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "gcn_only":          dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="gcn_only", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
-    "gat_only":          dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="gat_only", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "two_layer":         dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=2, dec="bilinear", arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "dot_decoder":       dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="dot",      arch="parallel", enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "serial":            dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="serial",   enc="full", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "gcn_only":          dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="gcn_only", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
+    "gat_only":          dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="gat_only", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=False),
 
     # Edge-Level Gating vs Node-Level Gating Comparisons (R4-3)
-    "deg_learnable":     dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="differentiable_edge",      init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=True),
-    "deg_fixed_0.3":     dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="differentiable_edge",      init_tau=0.3, freeze_tau=True,  hard_thr=None, leaky=False, eval_noisy=True),
-    "deg_hard_0.3":      dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="differentiable_edge_hard", init_tau=0.3, freeze_tau=True,  hard_thr=0.3,  leaky=False, eval_noisy=True),
+    "deg_learnable":     dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="differentiable_edge",      init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=False, eval_noisy=True),
+    "deg_fixed_0.3":     dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="differentiable_edge",      init_tau=0.3, freeze_tau=True,  hard_thr=None, leaky=False, eval_noisy=True),
+    "deg_hard_0.3":      dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full", gate="differentiable_edge_hard", init_tau=0.3, freeze_tau=True,  hard_thr=0.3,  leaky=False, eval_noisy=True),
 
     # Leaky Protocol Controls (Full-Matrix Similarities)
-    "full_leaky":        dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full",     gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=True, eval_noisy=False),
-    "serial_leaky":      dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="serial",   enc="full",     gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=True, eval_noisy=False),
-    "gcn_only_leaky":    dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="gcn_only", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=True, eval_noisy=False),
-    "gat_only_leaky":    dict(cl_mode="both", lam_cl=0.05, tau_cl=0.5, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="gat_only", gate="node_norm", init_tau=0.1, freeze_tau=False, hard_thr=None, leaky=True, eval_noisy=False),
+    "full_leaky":        dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="full",     gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=True, eval_noisy=False),
+    "serial_leaky":      dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="serial",   enc="full",     gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=True, eval_noisy=False),
+    "gcn_only_leaky":    dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="gcn_only", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=True, eval_noisy=False),
+    "gat_only_leaky":    dict(cl_mode="both", lam_cl=0.05, tau_cl=0.1, sim="avg", n_layers=3, dec="bilinear", arch="parallel", enc="gat_only", gate="node_norm", init_tau=0.3, freeze_tau=False, hard_thr=None, leaky=True, eval_noisy=False),
 }
 
-def _add_noise(ei, n_nodes, ratio, seed):
+_DS_CACHE = {}
+
+def _add_noise(ei, ew, n_nodes, ratio, seed):
     rng = np.random.RandomState(seed)
     k = int(ei.shape[1] * ratio)
     noise = torch.tensor(np.stack([rng.randint(0, n_nodes, k), rng.randint(0, n_nodes, k)]), dtype=torch.long, device=ei.device)
-    return torch.cat([ei, noise], dim=1)
+    ew_n = torch.cat([ew, torch.ones(k, dtype=ew.dtype, device=ei.device)]) if ew is not None else None
+    return torch.cat([ei, noise], dim=1), ew_n
 
 def run_one(task):
     variant, seed, fold, force_device = task
@@ -77,10 +80,15 @@ def run_one(task):
     from sgat_clmda_framework.training.losses import total_loss
 
     v = VARIANTS[variant]
-    cfg = Config()
-    ds = DatasetLoader(cfg.data_path, 42)
+    if "ds" not in _DS_CACHE:
+        cfg = Config()
+        _DS_CACHE["ds"] = DatasetLoader(cfg.data_path, 42)
+        _DS_CACHE["splits"] = {}
+    ds = _DS_CACHE["ds"]
+    if seed not in _DS_CACHE["splits"]:
+        _DS_CACHE["splits"][seed] = ds.get_kfold_splits(5, shuffle_seed=seed)
     nd, nm = ds.nd, ds.nm
-    sp = ds.get_kfold_splits(5, shuffle_seed=seed)[fold]
+    sp = _DS_CACHE["splits"][seed][fold]
     A = sp['A_tr']
 
     def get_sim(A_mat):
@@ -95,7 +103,8 @@ def run_one(task):
         SD_full, SM_full = get_sim(ds.A)
 
     SDh, SMh = (SD_full, SM_full) if v["leaky"] else get_sim(A)
-    rng = np.random.RandomState(seed * 10 + fold)
+    rng = np.random.RandomState(seed * 100 + fold + 500)
+    ep_rng = np.random.RandomState(seed * 100 + fold + 999)
     n_neg = len(sp['tr_pd']) * 2
     ns = rng.choice(len(ds.neg_d_all), n_neg, replace=False)
     td = torch.tensor(np.r_[sp['tr_pd'], ds.neg_d_all[ns]], dtype=torch.long, device=dev)
@@ -103,10 +112,10 @@ def run_one(task):
     ty = torch.tensor(np.r_[np.ones(len(sp['tr_pd'])), np.zeros(n_neg)], dtype=torch.float32, device=dev)
 
     pd_, pm_ = np.where(A == 1)
-    torch.manual_seed(seed + fold)
+    torch.manual_seed(seed * 100 + fold)
     if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed + fold)
-    np.random.seed(seed + fold)
+        torch.cuda.manual_seed_all(seed * 100 + fold)
+    np.random.seed(seed * 100 + fold)
 
     model = SGAT_CLMDA(
         nd, nm, nd + nm,
@@ -126,16 +135,19 @@ def run_one(task):
     t0 = time.perf_counter()
     for epoch in range(120):
         model.train()
-        keep = rng.rand(len(pd_)) >= 0.5
+        keep = ep_rng.rand(len(pd_)) >= 0.5
         A_msg = np.zeros_like(A)
         A_msg[pd_[keep], pm_[keep]] = 1.0
         SD, SM = (SD_full, SM_full) if v["leaky"] else get_sim(A_msg)
         X, ei = GraphBuilder.build_hetero_network(A_msg, SD, SM, 0.3)
         ei_d, ei_m = GraphBuilder.build_sim_networks(SD, SM, 0.3)
+        ew_h, ew_d, ew_m = GraphBuilder.build_edge_weights(nd, ei, ei_d, ei_m, SD, SM, device=dev)
         X, ei = X.to(dev), ei.to(dev)
         ei_d, ei_m = ei_d.to(dev), ei_m.to(dev)
         opt.zero_grad()
-        scores, zd, zm, zd_A, zm_A, zd_B, zm_B = model(X, ei, T(SD), T(SM), ei_d, ei_m)
+        scores, zd, zm, zd_A, zm_A, zd_B, zm_B = model(
+            X, ei, T(SD), T(SM), ei_d, ei_m, ew_h=ew_h, ew_d=ew_d, ew_m=ew_m
+        )
         l_tot, _, _ = total_loss(scores[td, tm], ty, zd_A, zd_B, zm_A, zm_B,
                                  lam_cl=v["lam_cl"], tau_cl=v["tau_cl"], cl_mode=v["cl_mode"])
         l_tot.backward()
@@ -150,9 +162,10 @@ def run_one(task):
     with torch.no_grad():
         X_f, ei_f = GraphBuilder.build_hetero_network(A, SDh, SMh, 0.3)
         ei_d_f, ei_m_f = GraphBuilder.build_sim_networks(SDh, SMh, 0.3)
+        ew_hf, ew_df, ew_mf = GraphBuilder.build_edge_weights(nd, ei_f, ei_d_f, ei_m_f, SDh, SMh, device=dev)
         X_f, ei_f = X_f.to(dev), ei_f.to(dev)
         ei_d_f, ei_m_f = ei_d_f.to(dev), ei_m_f.to(dev)
-        S = model(X_f, ei_f, T(SDh), T(SMh), ei_d_f, ei_m_f)[0].detach().cpu().numpy()
+        S = model(X_f, ei_f, T(SDh), T(SMh), ei_d_f, ei_m_f, ew_h=ew_hf, ew_d=ew_df, ew_m=ew_mf)[0].detach().cpu().numpy()
         y_true = np.r_[np.ones(len(sp['te_pd'])), np.zeros(len(sp['te_neg_d']))]
         y_score = np.r_[S[sp['te_pd'], sp['te_pm']], S[sp['te_neg_d'], sp['te_neg_m']]]
         auc = float(roc_auc_score(y_true, y_score))
@@ -163,8 +176,8 @@ def run_one(task):
 
         auc_noisy, aupr_noisy = None, None
         if v["eval_noisy"]:
-            ei_n = _add_noise(ei_f, nd + nm, 0.15, seed + fold + 999)
-            S_n = model(X_f, ei_n, T(SDh), T(SMh), ei_d_f, ei_m_f)[0].detach().cpu().numpy()
+            ei_n, ew_n = _add_noise(ei_f, ew_hf, nd + nm, 0.15, seed + fold + 999)
+            S_n = model(X_f, ei_n, T(SDh), T(SMh), ei_d_f, ei_m_f, ew_h=ew_n, ew_d=ew_df, ew_m=ew_mf)[0].detach().cpu().numpy()
             ys_n = np.r_[S_n[sp['te_pd'], sp['te_pm']], S_n[sp['te_neg_d'], sp['te_neg_m']]]
             auc_noisy = float(roc_auc_score(y_true, ys_n))
             aupr_noisy = float(average_precision_score(y_true, ys_n))

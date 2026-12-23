@@ -14,11 +14,12 @@ def genus(n): return re.sub(r'[^a-z ]', '', n.lower()).split()[0] if n.strip() e
 disb = {d: {genus(x['organism_name']) for x in DIS if any(k in x['disease_name'].lower() for k in ks) and x['organism_name']} for d, ks in MAP.items()}
 validated = lambda d, m: genus(ds.i2m[m]) in disb[d]
 SD, SM = SE.compute_fold_similarities(ds.A); S = []
+dev = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 for seed in [201, 202, 203, 204, 205]:
     torch.manual_seed(seed); rng = np.random.RandomState(seed); n_neg = len(ds.pos_d_all) * 2
     ns = rng.choice(len(ds.neg_d_all), n_neg, replace=False)
     td = torch.tensor(np.r_[ds.pos_d_all, ds.neg_d_all[ns]]); tm = torch.tensor(np.r_[ds.pos_m_all, ds.neg_m_all[ns]]); ty = torch.tensor(np.r_[np.ones(len(ds.pos_d_all)), np.zeros(n_neg)], dtype=torch.float32)
-    model = FinalSGAT(ds.nd, ds.nm, ds.nd + ds.nm); train_final(model, ds.A, td, tm, ty, rng); S.append(predict(model, ds.A, SD, SM)); print('seed', seed, 'done', flush=True)
+    model = FinalSGAT(ds.nd, ds.nm, ds.nd + ds.nm).to(dev); train_final(model, ds.A, td, tm, ty, rng); S.append(predict(model, ds.A, SD, SM)); print('seed', seed, 'done', flush=True)
 S = np.stack(S); mean, std = S.mean(0), S.std(0); prox = GraphProximityAuditor(ds); deg = ds.A.sum(0); rows, summ = [], {}
 for d in MAP:
     di = ds.d2i[d]; cand = np.where(ds.A[di] == 0)[0]; top = cand[np.argsort(-mean[di, cand])][:10]

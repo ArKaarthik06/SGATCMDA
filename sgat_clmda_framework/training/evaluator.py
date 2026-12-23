@@ -29,10 +29,11 @@ class Evaluator:
                        FD: torch.Tensor, FM: torch.Tensor,
                        ei_d: torch.Tensor, ei_m: torch.Tensor,
                        te_pd: np.ndarray, te_pm: np.ndarray,
-                       te_neg_d: np.ndarray, te_neg_m: np.ndarray) -> Dict:
+                       te_neg_d: np.ndarray, te_neg_m: np.ndarray,
+                       ew_h: torch.Tensor = None, ew_d: torch.Tensor = None, ew_m: torch.Tensor = None) -> Dict:
         model.eval()
         with torch.no_grad():
-            score_mat, *_ = model(X, ei_h, FD, FM, ei_d, ei_m)
+            score_mat, *_ = model(X, ei_h, FD, FM, ei_d, ei_m, ew_h=ew_h, ew_d=ew_d, ew_m=ew_m)
             score_np = score_mat.cpu().numpy()
             
         pos_scores = score_np[te_pd, te_pm]

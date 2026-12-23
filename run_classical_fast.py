@@ -18,7 +18,21 @@ def _ev(sp, S):
 def _sdiv(a, b):
     return np.divide(a, b, out=np.zeros_like(a, dtype=float), where=b > 0)
 
-def run_classical(method, sp, seed, SD, SM):
+def _gauss_ntshmda(A_bin):
+    nd_, nm_ = A_bin.shape
+    frob2 = float(np.sum(A_bin ** 2)) + 1e-12
+    gamad, gamam = nd_ / frob2, nm_ / frob2
+    sqd = (A_bin ** 2).sum(1)
+    kd = np.exp(-gamad * np.maximum(sqd[:, None] + sqd[None, :] - 2 * A_bin @ A_bin.T, 0))
+    sqm = (A_bin ** 2).sum(0)
+    km = np.exp(-gamam * np.maximum(sqm[:, None] + sqm[None, :] - 2 * A_bin.T @ A_bin, 0))
+    return kd, km
+
+def _row_norm(M):
+    s = M.sum(1, keepdims=True)
+    return np.divide(M, s, out=M.copy(), where=s > 0)
+
+def run_classical(method, sp, seed, SD, SM, A_for_sim=None):
     A = sp['A_tr']
     if method == 'katz':
         W = np.zeros((nd + nm, nd + nm)); sd, sm = SD.copy(), SM.copy()
@@ -28,17 +42,33 @@ def run_classical(method, sp, seed, SD, SM):
         for l in range(1, 5): P = P @ W; S += (0.01 ** (l - 1)) * P
         return _ev(sp, S[:nd, nd:])
     elif method == 'ntshmda_rwr':
-        Af = A.astype(float); eta, phi, delta, iters = 0.7, 0.9, 0.3, 10
-        nm_, nd_ = Af @ SM, SD @ Af; a, b = Af * nm_, Af * nd_
-        Wdm = phi * _sdiv(a, a.sum(1, keepdims=True)); Wmd = phi * _sdiv(b, b.sum(0, keepdims=True))
-        cd = np.where(Af.sum(1) > 0, 1 - phi, 1.0)[:, None]; cm = np.where(Af.sum(0) > 0, 1 - phi, 1.0)[:, None]
-        T = np.zeros((nd + nm, nd + nm))
-        T[:nd, :nd] = (cd * _sdiv(SD, SD.sum(1, keepdims=True))).T
-        T[nd:, nd:] = (cm * _sdiv(SM, SM.sum(1, keepdims=True))).T
-        T[nd:, :nd], T[:nd, nd:] = Wdm.T, Wmd
-        P0 = np.diag(np.r_[np.full(nd, 1 - delta), np.full(nm, delta)]); P = P0.copy()
-        for _ in range(iters): P = (1 - eta) * T @ P + eta * P0
-        return _ev(sp, P[nd:, :nd].T + P[:nd, nd:])
+        # Exact official port of yahuilong/NTSHMDA (NTSHMDA.m, gaussiansimilarity.m, row_norm.m)
+        Af = A.astype(float)
+        DS_g, MS_g = _gauss_ntshmda(Af if A_for_sim is None else A_for_sim.astype(float))
+        gamma, phi, delte, beta1, beta2, iters = 0.7, 0.9, 0.3, 0.8, 0.2, 10
+        Am_i, Ad_i = (Af @ MS_g) * Af, (DS_g @ Af) * Af
+        W_dd, W_mm = _row_norm(DS_g), _row_norm(MS_g)
+        ds_zero = (Af.sum(1) == 0)[:, None]
+        ms_zero = (Af.sum(0) == 0)[:, None]
+
+        def _make_W(B):
+            W = np.zeros((nd + nm, nd + nm), dtype=float)
+            W[:nd, :nd] = np.where(ds_zero, W_dd, (1.0 - phi) * W_dd)
+            W[:nd, nd:] = phi * _row_norm(B.T).T
+            W[nd:, :nd] = phi * _row_norm(B).T
+            W[nd:, nd:] = np.where(ms_zero, W_mm, (1.0 - phi) * W_mm)
+            return W
+
+        W1, W2 = _make_W(Am_i), _make_W(Ad_i)
+        M0 = np.eye(nd + nm, dtype=float)
+        M0[:nd, :nd] *= (1.0 - delte) / nd
+        M0[nd:, nd:] *= delte / nm
+        P1, P2 = M0.copy(), M0.copy()
+        for _ in range(iters):
+            P1 = (1.0 - gamma) * (W1 @ P1) + gamma * M0
+            P2 = (1.0 - gamma) * (W2 @ P2) + gamma * M0
+        P = (beta1 * P1 + beta2 * P2) / (beta1 + beta2)
+        return _ev(sp, P[:nd, nd:])
     elif method == 'grnmf':
         rng = np.random.RandomState(seed + sp['fold']); k, lam = 10, 0.1
         U = rng.rand(nd, k) + 0.1; V = rng.rand(nm, k) + 0.1
@@ -58,8 +88,9 @@ for seed in range(101, 111):
     for sp in ds.get_kfold_splits(5, shuffle_seed=seed):
         SD_h, SM_h = SE.compute_fold_similarities(sp['A_tr'])
         for prot, (SD, SM) in [('honest', (SD_h, SM_h)), ('leaky', (SD_full, SM_full))]:
+            A_sim = ds.A if prot == 'leaky' else sp['A_tr']
             for m in ['katz', 'ntshmda_rwr', 'grnmf', 'item_cf']:
-                auc, aupr = run_classical(m, sp, seed, SD, SM)
+                auc, aupr = run_classical(m, sp, seed, SD, SM, A_for_sim=A_sim)
                 k = f"{m}|{prot}|{seed}|{sp['fold']}"
                 res[k] = {"method": m, "protocol": prot, "seed": seed, "fold": sp['fold'], "auc": auc, "aupr": aupr}
 

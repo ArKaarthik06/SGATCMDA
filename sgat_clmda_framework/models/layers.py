@@ -1,3 +1,4 @@
+import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -7,25 +8,25 @@ from typing import Optional
 class AdaptiveNodeGatedGAT(nn.Module):
     """
     Norm-Gated Attention (NGA): Adaptive Node Representation Gating.
-    Gate: g_v = sigmoid(||h_v||_2 - |tau|)
-    Scales node embeddings based on norm with learnable (or fixed) threshold tau;
-    does NOT prune or modify graph edges.
+    Gate: g_v = sigmoid(||h_v||_2 / sqrt(out_dim) - |tau|)
+    Applies ELU + RMS-scaled node norm gating WITHOUT trailing LayerNorm cancellation,
+    preserving learned node-level amplitude modulation; does NOT prune graph edges.
     """
-    def __init__(self, in_dim: int, out_dim: int, heads: int = 4, dropout: float = 0.4,
-                 init_tau: float = 0.1, freeze_tau: bool = False):
+    def __init__(self, in_dim: int, out_dim: int, heads: int = 4, dropout: float = 0.3,
+                 init_tau: float = 0.3, freeze_tau: bool = False):
         super().__init__()
         assert out_dim % heads == 0, f"out_dim ({out_dim}) must be divisible by heads ({heads})"
+        self.out_dim = out_dim
         self.gat = GATConv(in_dim, out_dim // heads, heads=heads, concat=True,
                            dropout=dropout, add_self_loops=True)
-        self.bn = nn.LayerNorm(out_dim)
         self.drop = dropout
         self.tau = nn.Parameter(torch.tensor(float(init_tau)), requires_grad=(not freeze_tau))
 
     def forward(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
-        h = self.gat(x, edge_index)
-        gate = torch.sigmoid(h.norm(dim=-1, keepdim=True) - torch.abs(self.tau))
+        h = F.elu(self.gat(x, edge_index))
+        rms = h.norm(dim=-1, keepdim=True) / math.sqrt(self.out_dim)
+        gate = torch.sigmoid(rms - torch.abs(self.tau))
         h = h * gate
-        h = F.elu(self.bn(h))
         return F.dropout(h, p=self.drop, training=self.training)
 
     def get_tau(self) -> float:

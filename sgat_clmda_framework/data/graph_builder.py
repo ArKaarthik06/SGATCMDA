@@ -73,3 +73,32 @@ class GraphBuilder:
         ei_m = torch.from_numpy(np.stack([mr, mc], axis=0).astype(np.int64))
         
         return ei_d, ei_m
+
+    @staticmethod
+    def build_edge_weights(nd: int, ei_h: torch.Tensor, ei_d: torch.Tensor, ei_m: torch.Tensor,
+                           SD_mat: np.ndarray, SM_mat: np.ndarray,
+                           device: torch.device = None) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Compute continuous edge weights (1.0 for bipartite associations; SD/SM similarity weights for sim edges)."""
+        u = ei_h[0].detach().cpu().numpy()
+        v = ei_h[1].detach().cpu().numpy()
+        ew_h_np = np.ones(len(u), dtype=np.float32)
+        dd_mask = (u < nd) & (v < nd)
+        mm_mask = (u >= nd) & (v >= nd)
+        if dd_mask.any():
+            ew_h_np[dd_mask] = SD_mat[u[dd_mask], v[dd_mask]]
+        if mm_mask.any():
+            ew_h_np[mm_mask] = SM_mat[u[mm_mask] - nd, v[mm_mask] - nd]
+
+        ed_u, ed_v = ei_d[0].detach().cpu().numpy(), ei_d[1].detach().cpu().numpy()
+        em_u, em_v = ei_m[0].detach().cpu().numpy(), ei_m[1].detach().cpu().numpy()
+        ew_d_np = SD_mat[ed_u, ed_v].astype(np.float32)
+        ew_m_np = SM_mat[em_u, em_v].astype(np.float32)
+
+        ew_h = torch.from_numpy(ew_h_np)
+        ew_d = torch.from_numpy(ew_d_np)
+        ew_m = torch.from_numpy(ew_m_np)
+        if device is not None:
+            ew_h = ew_h.to(device)
+            ew_d = ew_d.to(device)
+            ew_m = ew_m.to(device)
+        return ew_h, ew_d, ew_m

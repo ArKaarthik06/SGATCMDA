@@ -17,6 +17,7 @@ import torch.nn.functional as F
 import torch.optim as optim
 from torch_geometric.nn import GCNConv, GATConv
 from sklearn.decomposition import PCA
+from sklearn.preprocessing import PolynomialFeatures
 from sklearn.metrics import roc_auc_score, average_precision_score
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
@@ -25,24 +26,27 @@ def _ev(sp, S):
     s = np.r_[S[sp['te_pd'], sp['te_pm']], S[sp['te_neg_d'], sp['te_neg_m']]]
     return float(roc_auc_score(y, s)), float(average_precision_score(y, s))
 
-def _sdiv(a, b):
-    return np.divide(a, b, out=np.zeros_like(a, dtype=float), where=b > 0)
+def _sym_norm_dense(A):
+    At = A + np.eye(A.shape[0], dtype=np.float32)
+    d = At.sum(1)
+    d_inv = np.where(d > 0, np.power(np.maximum(d, 1e-12), -0.5), 0.0)
+    return (d_inv[:, None] * At * d_inv[None, :]).astype(np.float32)
 
-def _rwr_homo(S, restart=0.3, iters=10):
+def _rwr_exact(S, restart=0.3):
     n = S.shape[0]
-    W = _sdiv(S, S.sum(1, keepdims=True))
-    P0 = np.eye(n)
-    P = P0.copy()
-    for _ in range(iters):
-        P = (1.0 - restart) * (W @ P) + restart * P0
-    return P.astype(np.float32)
+    A = 0.5 * (S + S.T)
+    np.fill_diagonal(A, 0.0)
+    col_sum = A.sum(0, keepdims=True)
+    A = A + np.diag((col_sum.ravel() == 0).astype(float))
+    P = A / A.sum(0, keepdims=True)
+    return (np.linalg.inv(np.eye(n) - (1.0 - restart) * P) @ (restart * np.eye(n))).astype(np.float32)
 
 # ==============================================================================
-# 1. GCATCMDA exact paper replica (Jiang et al., Front. Microbiol. 2024)
+# 1. GCATCMDA faithful paper replica (Jiang et al., Front. Microbiol. 2024; GCNAT backbone)
 # ==============================================================================
 def _gcat_kernel(P):
-    lam = 1.0 / (np.linalg.norm(P, axis=1).mean() + 1e-8)
     sq = (P ** 2).sum(1)
+    lam = 1.0 / (sq.mean() + 1e-8)
     d2 = np.maximum(sq[:, None] + sq[None, :] - 2 * P @ P.T, 0)
     return np.exp(-lam * d2).astype(np.float32)
 
@@ -61,10 +65,11 @@ class _GCATBlock(nn.Module):
         self.Wa = nn.Linear(layers * fd, fd, bias=False)
         self.Wb = nn.Linear(fd, fd, bias=False)
     def forward(self, x, ei):
-        h, Z = self.proj(x), []
+        # Follows Sun et al. (2022) GCNAT cited in Jiang et al. (2024): 3 GCN layers each attended by GAT -> Dual Fusion
+        cur, Z = self.proj(x), []
         for g, a in zip(self.gcn, self.gat):
-            h = F.elu(a(F.relu(g(h, ei)), ei))
-            Z.append(h)
+            cur = F.relu(g(cur, ei))
+            Z.append(F.elu(a(cur, ei)))
         prod = Z[0]
         for z in Z[1:]:
             prod = prod * z
@@ -82,7 +87,7 @@ class GCATCMDA_Replica(nn.Module):
         zdA, zmA = zA[:self.nd], zA[self.nd:]
         zdS, zmS = self.enc_Sd(KD, ed), self.enc_Sm(KM, em)
         zd, zm = torch.cat([zdA, zdS], -1), torch.cat([zmA, zmS], -1)
-        return torch.sigmoid(zd @ zm.T), zdA, zdS, zmA, zmS
+        return zd @ zm.T, zdA, zdS, zmA, zmS
 
 def _grace_loss(u, v, tau=1.0):
     u, v = F.normalize(u, dim=-1), F.normalize(v, dim=-1)
@@ -113,7 +118,7 @@ def run_gcatcmda(sp, ds, seed, protocol, lr, dev):
     ty = torch.tensor(np.r_[np.ones(len(sp['tr_pd'])), np.zeros(len(ns))], dtype=torch.float32, device=dev)
     T = lambda a: torch.tensor(a, device=dev)
     H0t, KDt, KMt = T(H0), T(KD), T(KM)
-    ed, em = _gcat_edges(KD).to(dev), _gcat_edges(KM).to(dev)
+    ed, em = _gcat_edges(KD, 0.4).to(dev), _gcat_edges(KM, 0.4).to(dev)
     torch.manual_seed(seed + sp['fold'])
     if dev.type == "cuda": torch.cuda.manual_seed_all(seed + sp['fold'])
     model = GCATCMDA_Replica(nd, nm).to(dev)
@@ -121,157 +126,150 @@ def run_gcatcmda(sp, ds, seed, protocol, lr, dev):
     model.train()
     for _ in range(100):
         opt.zero_grad()
-        S, zdA, zdS, zmA, zmS = model(H0t, G_ei, KDt, ed, KMt, em)
-        loss = F.binary_cross_entropy(S[td, tm], ty) + 0.2 * (_grace_loss(zdA, zdS) + _grace_loss(zmA, zmS))
+        logits, zdA, zdS, zmA, zmS = model(H0t, G_ei, KDt, ed, KMt, em)
+        loss = F.binary_cross_entropy_with_logits(logits[td, tm], ty) + 0.2 * (_grace_loss(zdA, zdS, 1.0) + _grace_loss(zmA, zmS, 1.0))
         loss.backward()
         opt.step()
     model.eval()
     with torch.no_grad():
-        S = model(H0t, G_ei, KDt, ed, KMt, em)[0].detach().cpu().numpy()
+        S = torch.sigmoid(model(H0t, G_ei, KDt, ed, KMt, em)[0]).detach().cpu().numpy()
     return _ev(sp, S)
 
 # ==============================================================================
-# 2. GATMDA Paper Replica (Long et al., Brief. Bioinform. 2021)
+# 2. GATMDA Official GitHub Repo Port (Long et al., Brief. Bioinform. 2021; greenary-John/GATMDA)
 # ==============================================================================
-class BiInteractionLayer(nn.Module):
-    def __init__(self, in_dim, out_dim, heads=4, dropout=0.2):
+class _Official_GATMDA_Head(nn.Module):
+    def __init__(self, in_dim, out_sz=8):
         super().__init__()
-        self.heads = heads
-        self.head_dim = out_dim // heads
-        self.W = nn.Linear(in_dim, out_dim, bias=False)
-        self.att_l = nn.Parameter(torch.randn(heads, self.head_dim) * 0.1)
-        self.att_r = nn.Parameter(torch.randn(heads, self.head_dim) * 0.1)
-        self.talk_pre = nn.Linear(heads, heads, bias=False)
-        self.talk_post = nn.Linear(heads, heads, bias=False)
-        self.W1 = nn.Linear(in_dim, out_dim)
-        self.W2 = nn.Linear(in_dim, out_dim)
-        self.ln = nn.LayerNorm(out_dim)
-        self.drop = dropout
+        self.w1 = nn.Parameter(torch.empty(in_dim, out_sz))
+        self.w2 = nn.Parameter(torch.empty(2 * in_dim, out_sz))
+        self.f1 = nn.Linear(in_dim, 1)
+        self.f2 = nn.Linear(in_dim, 1)
+        nn.init.xavier_uniform_(self.w1)
+        nn.init.xavier_uniform_(self.w2)
 
-    def forward(self, x, adj_dense):
-        n = x.shape[0]
-        Wh = self.W(x).view(n, self.heads, self.head_dim)
-        el = (Wh * self.att_l).sum(-1)
-        er = (Wh * self.att_r).sum(-1)
-        e = F.leaky_relu(el[:, None, :] + er[None, :, :], negative_slope=0.2)
-        e = self.talk_pre(e)
-        mask = (adj_dense > 0).unsqueeze(-1)
-        e = e.masked_fill(~mask, -1e9)
-        alpha = F.softmax(e, dim=1)
-        alpha = self.talk_post(alpha)
-        alpha = F.dropout(alpha, p=self.drop, training=self.training)
-        neigh = torch.einsum("ijh,jhd->ihd", alpha, Wh).reshape(n, -1)
-        self_proj = self.W1(x)
-        bi_inter = self.W2(x * neigh) + self.W1(neigh)
-        out = F.leaky_relu(self.ln(self_proj + bi_inter), negative_slope=0.2)
-        return F.dropout(out, p=self.drop, training=self.training)
+    def forward(self, seq, bias_mat, in_drop=0.1, coef_drop=0.1, training=True):
+        if training and in_drop > 0:
+            seq = F.dropout(seq, p=in_drop, training=True)
+        e = self.f1(seq) + self.f2(seq).T
+        coefs = F.softmax(F.leaky_relu(e, negative_slope=0.2) + bias_mat, dim=1)
+        if training and coef_drop > 0:
+            coefs = F.dropout(coefs, p=coef_drop, training=True)
+        seq_fts = F.dropout(seq, p=in_drop, training=True) if (training and in_drop > 0) else seq
+        neigh = coefs @ seq_fts
+        ag1 = (seq_fts + neigh) @ self.w1
+        ag2 = torch.cat([seq_fts, neigh], dim=-1) @ self.w2
+        return F.elu(ag1) + F.elu(ag2)
 
-class GATMDA_Replica(nn.Module):
-    def __init__(self, nd, nm, in_dim, hid=64, layers=2, heads=4, dropout=0.2):
+class GATMDA_Official(nn.Module):
+    def __init__(self, in_dim, nd):
         super().__init__()
-        self.nd, self.nm = nd, nm
-        self.proj = nn.Linear(in_dim, hid)
-        self.layers = nn.ModuleList([BiInteractionLayer(hid, hid, heads=heads, dropout=dropout) for _ in range(layers)])
-        self.imc_W = nn.Parameter(torch.eye(hid) * 0.5)
-        self.bias = nn.Parameter(torch.zeros(1))
+        self.nd = nd
+        # Exact greenary-John/GATMDA gat.py line 18: sequential head pass into 4x8 concatenation
+        self.heads = nn.ModuleList([_Official_GATMDA_Head(in_dim if i == 0 else 8, 8) for i in range(4)])
+        self.weight3 = nn.Parameter(torch.empty(32, 32))
+        nn.init.xavier_uniform_(self.weight3)
 
-    def forward(self, x, adj):
-        h = F.relu(self.proj(x))
-        hs = [h]
-        for layer in self.layers:
-            h = layer(h, adj)
-            hs.append(h)
-        h_all = sum(hs) / len(hs)
-        zd, zm = h_all[:self.nd], h_all[self.nd:]
-        logits = (zd @ self.imc_W @ zm.T) / np.sqrt(zd.shape[1]) + self.bias
-        return torch.sigmoid(logits)
+    def forward(self, feat, bias_mat, training=True):
+        inp = feat
+        outs = []
+        for h in self.heads:
+            out = h(inp, bias_mat, training=training)
+            outs.append(out)
+            inp = out
+        emb = torch.cat(outs, dim=-1)
+        U, V = emb[:self.nd], emb[self.nd:]
+        return F.relu(U @ self.weight3 @ V.T)
 
 def run_gatmda(sp, ds, seed, protocol, dev):
-    from sgat_clmda_framework.data.similarity import SimilarityEngine as SE
     nd, nm = ds.nd, ds.nm
-    A = sp['A_tr']
-    SD, SM = SE.compute_full_similarities(ds.A) if protocol == 'leaky' else SE.compute_fold_similarities(A)
+    A_tr = sp['A_tr']
+    A_adj = ds.A if protocol == 'leaky' else A_tr
+    def _gip(P):
+        sq = (P ** 2).sum(1)
+        lam = 1.0 / (sq.mean() + 1e-12)
+        return np.exp(-lam * np.maximum(sq[:, None] + sq[None, :] - 2 * P @ P.T, 0)).astype(np.float32)
+
+    F1, F2 = _gip(A_adj), _gip(A_adj.T)
     n = nd + nm
-    X = np.zeros((n, n), np.float32)
-    X[:nd, :nd] = SD; X[nd:, nd:] = SM; X[:nd, nd:] = A; X[nd:, :nd] = A.T
-    adj = np.eye(n, dtype=np.float32)
-    adj[:nd, nd:] = A; adj[nd:, :nd] = A.T
-    adj[:nd, :nd] = np.maximum(adj[:nd, :nd], (SD >= 0.3).astype(np.float32))
-    adj[nd:, nd:] = np.maximum(adj[nd:, nd:], (SM >= 0.3).astype(np.float32))
+    feat = np.zeros((n, n), dtype=np.float32)
+    feat[:nd, :nd] = F1; feat[nd:, nd:] = F2
+    deg = feat.sum(1); deg[deg == 0] = np.inf
+    feat = feat / deg[:, None]
 
-    rng = np.random.RandomState(seed * 10 + sp['fold'])
-    n_neg = len(sp['tr_pd']) * 2
-    ns = rng.choice(len(ds.neg_d_all), n_neg, replace=False)
-    td = torch.tensor(np.r_[sp['tr_pd'], ds.neg_d_all[ns]], device=dev)
-    tm = torch.tensor(np.r_[sp['tr_pm'], ds.neg_m_all[ns]], device=dev)
-    ty = torch.tensor(np.r_[np.ones(len(sp['tr_pd'])), np.zeros(n_neg)], dtype=torch.float32, device=dev)
+    inter = np.zeros((n, n), dtype=np.float32)
+    inter[:nd, nd:] = A_adj; inter[nd:, :nd] = A_adj.T
+    mt = np.minimum(inter + np.eye(n, dtype=np.float32), 1.0)
+    bias_mat = -1e9 * (1.0 - mt)
 
-    Xt, adjt = torch.tensor(X, device=dev), torch.tensor(adj, device=dev)
-    torch.manual_seed(seed + sp['fold'])
+    labels_tr = np.where(A_tr == 1, 1.0, 0.001).astype(np.float32)
+    mask_pos = A_tr.astype(np.float32)
+    npos = int(A_tr.sum())
+    unk_idx = np.where(ds.A.reshape(-1) == 0)[0]
+
+    torch.manual_seed(seed + sp['fold']); random.seed(seed + sp['fold'])
     if dev.type == "cuda": torch.cuda.manual_seed_all(seed + sp['fold'])
-    model = GATMDA_Replica(nd, nm, n, hid=64, layers=2, heads=4, dropout=0.2).to(dev)
-    opt = optim.Adam(model.parameters(), lr=0.002, weight_decay=1e-4)
-    model.train()
-    for _ in range(150):
+    rng = np.random.RandomState(seed * 10 + sp['fold'])
+    ft, bt = torch.tensor(feat, device=dev), torch.tensor(bias_mat, device=dev)
+    lt, mpt = torch.tensor(labels_tr, device=dev), torch.tensor(mask_pos, device=dev)
+
+    model = GATMDA_Official(n, nd).to(dev)
+    opt = optim.Adam(model.parameters(), lr=0.005)
+    for _ in range(200):
+        model.train()
+        neg_m = np.zeros(nd * nm, dtype=np.float32)
+        neg_m[rng.choice(unk_idx, npos, replace=False)] = 1.0
+        nmt = torch.tensor(neg_m.reshape(nd, nm), device=dev)
         opt.zero_grad()
-        S = model(Xt, adjt)
-        loss = F.binary_cross_entropy(S[td, tm], ty)
-        loss.backward()
+        preds = model(ft, bt, training=True)
+        loss_rmse = torch.sqrt(torch.mean(((preds - lt) ** 2) * (mpt + nmt)) + 1e-12)
+        loss_l2 = 5e-4 * 0.5 * torch.sum(model.weight3 ** 2)
+        (loss_rmse + loss_l2).backward()
         opt.step()
     model.eval()
     with torch.no_grad():
-        S = model(Xt, adjt).detach().cpu().numpy()
+        S = model(ft, bt, training=False).detach().cpu().numpy()
     return _ev(sp, S)
 
 # ==============================================================================
-# 3. MADGAN Paper Replica (Hu et al., Front. Microbiol. 2023)
+# 3. MADGAN Faithful Paper Replica (Hu et al., Front. Microbiol. 2023; PMC10076708)
 # ==============================================================================
 class MADGAN_Generator(nn.Module):
-    def __init__(self, in_dim, hid=128, out_dim=64, dropout=0.3):
+    def __init__(self, in_dim, hid=64, L=4):
         super().__init__()
-        self.gcn1 = GCNConv(in_dim, hid)
-        self.gcn2 = GCNConv(hid, hid)
-        self.gcn3 = GCNConv(hid, out_dim)
-        self.w_layers = nn.Parameter(torch.ones(3) / 3.0)
-        self.proj1 = nn.Linear(hid, out_dim)
-        self.proj2 = nn.Linear(hid, out_dim)
-        self.ln_d = nn.LayerNorm(out_dim)
-        self.ln_m = nn.LayerNorm(out_dim)
-        self.W = nn.Parameter(torch.eye(out_dim) * 0.5)
-        self.bias = nn.Parameter(torch.zeros(1))
-        self.drop = dropout
+        self.proj = nn.Linear(in_dim, hid)
+        self.layers = nn.ModuleList([nn.Linear(hid, hid) for _ in range(L)])
+        self.L = L
 
-    def forward(self, x, ei, nd):
-        h1 = F.dropout(F.relu(self.gcn1(x, ei)), p=self.drop, training=self.training)
-        h2 = F.dropout(F.relu(self.gcn2(h1, ei)) + h1, p=self.drop, training=self.training)
-        h3 = F.dropout(F.relu(self.gcn3(h2, ei)), p=self.drop, training=self.training)
-        w = F.softmax(self.w_layers, dim=0)
-        z = w[0] * self.proj1(h1) + w[1] * self.proj2(h2) + w[2] * h3
-        zd, zm = self.ln_d(z[:nd]), self.ln_m(z[nd:])
-        logits = (zd @ self.W @ zm.T) / np.sqrt(zd.shape[1]) + self.bias
-        return torch.sigmoid(logits), z
+    def forward(self, Yn, nd):
+        h0 = F.relu(self.proj(Yn))
+        hs, h = [], h0
+        for lin in self.layers:
+            f = F.relu(lin(Yn @ h))
+            hs.append(f)
+            h = h0 + sum(hs) / self.L
+        return torch.sigmoid(h[:nd] @ h[nd:].T)
 
 class MADGAN_Discriminator(nn.Module):
-    def __init__(self, emb_dim=64):
+    # Linear output layer WGAN critic per Hu et al. (2023) Eq. (23)
+    def __init__(self, nm):
         super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(emb_dim * 2, 64),
-            nn.LeakyReLU(0.2),
-            nn.Dropout(0.2),
-            nn.Linear(64, 1),
-            nn.Sigmoid()
-        )
-    def forward(self, zd, zm):
-        return self.net(torch.cat([zd, zm], dim=-1)).squeeze(-1)
+        self.fc1 = nn.Linear(nm, 64)
+        self.fc2 = nn.Linear(64, 1)
+
+    def forward(self, rows):
+        return self.fc2(F.leaky_relu(self.fc1(rows), 0.2)).squeeze(-1)
 
 def run_madgan(sp, ds, seed, protocol, dev):
     from sgat_clmda_framework.data.similarity import SimilarityEngine as SE
-    from sgat_clmda_framework.data.graph_builder import GraphBuilder
     nd, nm = ds.nd, ds.nm
-    A = sp['A_tr']
+    A = sp['A_tr'].astype(np.float32)
     SD, SM = SE.compute_full_similarities(ds.A) if protocol == 'leaky' else SE.compute_fold_similarities(A)
-    X, ei = GraphBuilder.build_hetero_network(A, SD, SM, 0.3)
-    X, ei = X.to(dev), ei.to(dev)
+    Y = np.zeros((nd + nm, nd + nm), dtype=np.float32)
+    Y[:nd, :nd] = SD; Y[nd:, nd:] = SM; Y[:nd, nd:] = A; Y[nd:, :nd] = A.T
+    d = np.maximum(Y.sum(1), 1e-12) ** -0.5
+    Yn = torch.tensor((d[:, None] * Y * d[None, :]).astype(np.float32), device=dev)
+    At = torch.tensor(A, device=dev)
 
     rng = np.random.RandomState(seed * 10 + sp['fold'])
     n_neg = len(sp['tr_pd']) * 2
@@ -280,103 +278,97 @@ def run_madgan(sp, ds, seed, protocol, dev):
     tm = torch.tensor(np.r_[sp['tr_pm'], ds.neg_m_all[ns]], device=dev)
     ty = torch.tensor(np.r_[np.ones(len(sp['tr_pd'])), np.zeros(n_neg)], dtype=torch.float32, device=dev)
 
-    pos_d_t = torch.tensor(sp['tr_pd'], dtype=torch.long, device=dev)
-    pos_m_t = torch.tensor(sp['tr_pm'], dtype=torch.long, device=dev)
-
     torch.manual_seed(seed + sp['fold'])
     if dev.type == "cuda": torch.cuda.manual_seed_all(seed + sp['fold'])
-    G = MADGAN_Generator(nd + nm).to(dev)
-    D = MADGAN_Discriminator(64).to(dev)
-    opt_G = optim.Adam(G.parameters(), lr=0.002, weight_decay=1e-4)
-    opt_D = optim.Adam(D.parameters(), lr=0.001, weight_decay=1e-4)
+    G = MADGAN_Generator(nd + nm, hid=64, L=4).to(dev)
+    D = MADGAN_Discriminator(nm).to(dev)
+    opt_G = optim.RMSprop(G.parameters(), lr=1e-3)
+    opt_D = optim.RMSprop(D.parameters(), lr=5e-4)
 
-    for _ in range(120):
+    for _ in range(200):
         G.train(); D.train()
         with torch.no_grad():
-            S_g, z_g = G(X, ei, nd)
-        neg_pick = rng.choice(len(ds.neg_d_all), len(pos_d_t), replace=False)
-        fd_t = torch.tensor(ds.neg_d_all[neg_pick], dtype=torch.long, device=dev)
-        fm_t = torch.tensor(ds.neg_m_all[neg_pick], dtype=torch.long, device=dev)
-        zd_g, zm_g = z_g[:nd], z_g[nd:]
-        d_real = D(zd_g[pos_d_t], zm_g[pos_m_t])
-        d_fake = D(zd_g[fd_t], zm_g[fm_t])
-        loss_D = F.binary_cross_entropy(d_real, torch.ones_like(d_real)) + F.binary_cross_entropy(d_fake, torch.zeros_like(d_fake))
-        opt_D.zero_grad(); loss_D.backward(); opt_D.step()
+            fake_mat = G(Yn, nd)
+        opt_D.zero_grad()
+        loss_D = D(fake_mat).mean() - D(At).mean()
+        loss_D.backward(); opt_D.step()
+        for p in D.parameters():
+            p.data.clamp_(-0.01, 0.01)
 
-        S_g, z_g = G(X, ei, nd)
-        zd_g, zm_g = z_g[:nd], z_g[nd:]
-        d_gen = D(zd_g[fd_t], zm_g[fm_t])
-        loss_bce = F.binary_cross_entropy(S_g[td, tm], ty)
-        loss_adv = F.binary_cross_entropy(d_gen, torch.ones_like(d_gen))
-        loss_G = loss_bce + 0.1 * loss_adv
-        opt_G.zero_grad(); loss_G.backward(); opt_G.step()
+        opt_G.zero_grad()
+        A_hat = G(Yn, nd)
+        loss_G = F.binary_cross_entropy(A_hat[td, tm], ty) - 0.05 * D(A_hat).mean()
+        loss_G.backward(); opt_G.step()
 
     G.eval()
     with torch.no_grad():
-        S, _ = G(X, ei, nd)
-        S = S.detach().cpu().numpy()
+        S = G(Yn, nd).detach().cpu().numpy()
     return _ev(sp, S)
 
 # ==============================================================================
-# 4. DBGCNMDA Paper Replica (Chen et al., J. Cell. Mol. Med. 2024)
+# 4. DBGCNMDA Faithful Paper Replica (Chen et al., J. Cell. Mol. Med. 2024; PMC11291560 / HPOFiller)
 # ==============================================================================
 class DBGCNMDA_Replica(nn.Module):
-    def __init__(self, nd, nm, feat_dim, hid=128, out_dim=64, dropout=0.3):
+    def __init__(self, nd_in, nm_in, hid=128):
         super().__init__()
-        self.nd, self.nm = nd, nm
-        self.proj = nn.Linear(feat_dim, hid)
-        self.g_conv1 = GCNConv(hid, hid)
-        self.g_conv2 = GCNConv(hid, out_dim)
-        self.l_conv1 = GCNConv(hid, hid)
-        self.l_conv2 = GCNConv(hid, out_dim)
-        self.fuse = nn.Sequential(nn.Linear(out_dim * 2, out_dim), nn.LayerNorm(out_dim), nn.ReLU())
-        self.W = nn.Parameter(torch.eye(out_dim) * 0.5)
-        self.bias = nn.Parameter(torch.zeros(1))
-        self.drop = dropout
+        self.bn_dx, self.bn_mx = nn.BatchNorm1d(nd_in), nn.BatchNorm1d(nm_in)
+        self.lin_d, self.lin_m = nn.Linear(nd_in, hid), nn.Linear(nm_in, hid)
+        self.bn_d0, self.bn_m0 = nn.BatchNorm1d(hid), nn.BatchNorm1d(hid)
+        self.gcn_global = nn.Linear(hid, hid)
+        self.bn_g = nn.BatchNorm1d(hid)
+        self.l_d1, self.l_d2 = nn.Linear(hid, hid), nn.Linear(hid, hid)
+        self.l_m1, self.l_m2 = nn.Linear(hid, hid), nn.Linear(hid, hid)
+        self.bn_d1, self.bn_d2 = nn.BatchNorm1d(hid), nn.BatchNorm1d(hid)
+        self.bn_m1, self.bn_m2 = nn.BatchNorm1d(hid), nn.BatchNorm1d(hid)
+        self.fc_d = nn.Sequential(nn.Linear(hid, 64), nn.BatchNorm1d(64), nn.ReLU(),
+                                  nn.Linear(64, 32), nn.BatchNorm1d(32), nn.ReLU(),
+                                  nn.Linear(32, 32), nn.ReLU())
+        self.fc_m = nn.Sequential(nn.Linear(hid, 64), nn.BatchNorm1d(64), nn.ReLU(),
+                                  nn.Linear(64, 32), nn.BatchNorm1d(32), nn.ReLU(),
+                                  nn.Linear(32, 32), nn.ReLU())
 
-    def forward(self, x, ei_global, ei_local):
-        h0 = F.relu(self.proj(x))
-        hg = F.dropout(F.relu(self.g_conv1(h0, ei_global)), p=self.drop, training=self.training)
-        hg = self.g_conv2(hg, ei_global)
-        hl = F.dropout(F.relu(self.l_conv1(h0, ei_local)), p=self.drop, training=self.training)
-        hl = self.l_conv2(hl, ei_local)
-        z = self.fuse(torch.cat([hg, hl], dim=-1))
-        zd, zm = z[:self.nd], z[self.nd:]
-        return torch.sigmoid((zd @ self.W @ zm.T) / np.sqrt(zd.shape[1]) + self.bias)
+    def forward(self, xd, xm, A_rel_norm, Sd_norm, Sm_norm, nd):
+        xd = self.bn_d0(F.leaky_relu(self.lin_d(self.bn_dx(xd))))
+        xm = self.bn_m0(F.leaky_relu(self.lin_m(self.bn_mx(xm))))
+        xy = self.bn_g(F.leaky_relu(self.gcn_global(A_rel_norm @ torch.cat([xd, xm], dim=0))))
+        xd, xm = xy[:nd], xy[nd:]
+        xd = self.bn_d1(F.leaky_relu(self.l_d1(Sd_norm @ xd)))
+        xm = self.bn_m1(F.leaky_relu(self.l_m1(Sm_norm @ xm)))
+        xd = self.bn_d2(F.leaky_relu(self.l_d2(Sd_norm @ xd)))
+        xm = self.bn_m2(F.leaky_relu(self.l_m2(Sm_norm @ xm)))
+        return self.fc_d(xd) @ self.fc_m(xm).T
 
 def run_dbgcnmda(sp, ds, seed, protocol, dev):
     from sgat_clmda_framework.data.similarity import SimilarityEngine as SE
-    from sgat_clmda_framework.data.graph_builder import GraphBuilder
     nd, nm = ds.nd, ds.nm
-    A = sp['A_tr']
+    A = sp['A_tr'].astype(np.float32)
     SD, SM = SE.compute_full_similarities(ds.A) if protocol == 'leaky' else SE.compute_fold_similarities(A)
-    SD_rwr = _rwr_homo(SD, restart=0.3, iters=10)
-    SM_rwr = _rwr_homo(SM, restart=0.3, iters=10)
-    X_g, ei_global = GraphBuilder.build_hetero_network(A, SD_rwr, SM_rwr, threshold=0.2)
-    _, ei_local = GraphBuilder.build_hetero_network(A, SD, SM, threshold=0.5)
-    X_g, ei_global, ei_local = X_g.to(dev), ei_global.to(dev), ei_local.to(dev)
+    xd_rwr = _rwr_exact(SD, restart=0.3)
+    xm_rwr = _rwr_exact(SM, restart=0.3)
+    xd_poly = PolynomialFeatures(degree=3, include_bias=True).fit_transform(xd_rwr)[:, :1000].astype(np.float32)
 
-    rng = np.random.RandomState(seed * 10 + sp['fold'])
-    n_neg = len(sp['tr_pd']) * 2
-    ns = rng.choice(len(ds.neg_d_all), n_neg, replace=False)
-    td = torch.tensor(np.r_[sp['tr_pd'], ds.neg_d_all[ns]], device=dev)
-    tm = torch.tensor(np.r_[sp['tr_pm'], ds.neg_m_all[ns]], device=dev)
-    ty = torch.tensor(np.r_[np.ones(len(sp['tr_pd'])), np.zeros(n_neg)], dtype=torch.float32, device=dev)
+    Ar = np.zeros((nd + nm, nd + nm), dtype=np.float32)
+    Ar[:nd, nd:] = A; Ar[nd:, :nd] = A.T
+    Arn = torch.tensor(_sym_norm_dense(Ar), device=dev)
+    Sdn = torch.tensor(_sym_norm_dense(SD), device=dev)
+    Smn = torch.tensor(_sym_norm_dense(SM), device=dev)
+    xdt = torch.tensor(xd_poly, device=dev)
+    xmt = torch.tensor(xm_rwr, device=dev)
+    tgt = torch.tensor((A * 5.0).astype(np.float32), device=dev)
 
     torch.manual_seed(seed + sp['fold'])
     if dev.type == "cuda": torch.cuda.manual_seed_all(seed + sp['fold'])
-    model = DBGCNMDA_Replica(nd, nm, nd + nm).to(dev)
-    opt = optim.Adam(model.parameters(), lr=0.002, weight_decay=1e-4)
+    model = DBGCNMDA_Replica(xd_poly.shape[1], xm_rwr.shape[1], hid=128).to(dev)
+    opt = optim.RMSprop(model.parameters(), lr=1e-4, weight_decay=0.01)
     model.train()
-    for _ in range(120):
+    for _ in range(200):
         opt.zero_grad()
-        S = model(X_g, ei_global, ei_local)
-        loss = F.binary_cross_entropy(S[td, tm], ty)
+        loss = F.mse_loss(model(xdt, xmt, Arn, Sdn, Smn, nd), tgt, reduction='sum')
         loss.backward()
         opt.step()
     model.eval()
     with torch.no_grad():
-        S = model(X_g, ei_global, ei_local).detach().cpu().numpy()
+        S = model(xdt, xmt, Arn, Sdn, Smn, nd).detach().cpu().numpy()
     return _ev(sp, S)
 
 # ==============================================================================
