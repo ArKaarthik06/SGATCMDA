@@ -272,7 +272,7 @@ def main():
     )
     add_reply(
         doc,
-        "This standalone section appears under Data Availability (Pages 30–31, Lines 564–571)."
+        "This standalone section appears under Data Availability (Pages 30–31, Lines 566–573)."
     )
 
     add_comment(
@@ -286,7 +286,7 @@ def main():
     )
     add_reply(
         doc,
-        "This new section appears under Declarations (Page 31, Lines 572–591)."
+        "This new section appears under Declarations (Page 31, Lines 574–593)."
     )
 
     # =========================================================================
@@ -310,7 +310,7 @@ def main():
     )
     add_reply(
         doc,
-        "These clarifications have been incorporated into the Introduction (Page 4, Lines 97–100), Section 3.5 (Page 9, Lines 232–244), Table 2, and Table 3."
+        "These clarifications have been incorporated into the Introduction (Page 4, Lines 97–101), Section 3.5 (Page 9, Lines 234–246), Table 2, and Table 3."
     )
 
     # R1 [2]
@@ -329,7 +329,7 @@ def main():
     )
     add_reply(
         doc,
-        "These additions appear in Section 2.2 (Page 6, Lines 150–153) and References [34]–[37] (Page 35, Lines 687–700)."
+        "These additions appear in Section 2.2 (Page 6, Lines 151–154) and References [34]–[37] (Page 35, Lines 689–702)."
     )
 
     # R1 [3]
@@ -344,7 +344,7 @@ def main():
     )
     add_reply(
         doc,
-        "This correction has been applied in Section 3.1 (Pages 7–8, Lines 172–186) and Section 3.2 (Page 7, Line 187)."
+        "This correction has been applied in Section 3.1 (Page 7, Lines 173–187) and Section 3.2 (Page 7, Line 188)."
     )
 
     # R1 [4]
@@ -367,7 +367,7 @@ def main():
     copy_table_from_manuscript(doc, ms_doc.tables[6], font_pt=12.0, col_widths=[1.30, 2.60, 2.60])
     add_reply(
         doc,
-        "These unified results have been updated across the Abstract (Pages 1–2), Section 4.1 (Pages 14–16, Lines 307–330), Section 4.3 (Page 18, Lines 359–367), Section 4.4 (Pages 20–23, Lines 374–419), Tables 6–10, and Fig. 4."
+        "These unified results have been updated across the Abstract (Pages 1–2), Section 4.1 (Pages 14–16, Lines 309–332), Section 4.3 (Page 18, Lines 361–369), Section 4.4 (Pages 20–23, Lines 376–421), Tables 6–10, and Fig. 4."
     )
 
     # R1 [5]
@@ -392,7 +392,7 @@ def main():
     copy_table_from_manuscript(doc, ms_doc.tables[10], font_pt=12.0, col_widths=[1.20, 1.15, 1.10, 0.95, 1.05, 1.05])
     add_reply(
         doc,
-        "These revisions have been incorporated into Section 4.6 (Pages 24–26, Lines 428–473), Table 11 (Page 26, Lines 474–475), Fig. 6, Section 5 (Page 29, Lines 511–516), and Section 7.1 (Page 30, Lines 541–543)."
+        "These revisions have been incorporated into Section 4.6 (Pages 24–26, Lines 430–475), Table 11 (Page 26, Lines 476–477), Fig. 6, Section 5 (Page 29, Lines 513–518), and Section 7.1 (Page 29, Lines 543–545)."
     )
 
     # =========================================================================
@@ -422,7 +422,7 @@ def main():
     copy_table_from_manuscript(doc, ms_doc.tables[7], font_pt=12.0, col_widths=[1.70, 1.20, 1.20, 1.20, 1.20])
     add_reply(
         doc,
-        "These expanded baseline results and code-level protocol analyses have been added to Section 2.2 (Pages 5–6, Lines 124–146), Section 3.2 (Page 8, Lines 195–204), Section 4.2 (Pages 16–18, Lines 335–358), Table 8 (Pages 17–18, Lines 344–345), Fig. 2 (Page 16, Lines 332–334), and Section 6 (Page 29, Lines 525–532)."
+        "These expanded baseline results and code-level protocol analyses have been added to Section 2.2 (Pages 5–6, Lines 125–147), Section 3.2 (Page 8, Lines 196–206), Section 4.2 (Pages 16–18, Lines 337–360), Table 8 (Pages 17–18, Lines 346–347), Fig. 2 (Page 16, Lines 334–336), and Section 6 (Page 29, Lines 527–534)."
     )
 
     # R4 Comment 2
@@ -443,7 +443,7 @@ def main():
     copy_table_from_manuscript(doc, ms_doc.tables[9], font_pt=12.0, col_widths=[1.10, 1.55, 1.28, 0.82, 1.75])
     add_reply(
         doc,
-        "The updated unified ablation table and revised discussion appear in Section 4.4 (Pages 20–23, Lines 374–419), Table 10 (Pages 21–22, Lines 415–416), Fig. 4 (Page 23, Lines 418–419), Section 6 (Page 29, Lines 529–532), and Section 7.1 (Pages 29–30, Lines 535–541)."
+        "The updated unified ablation table and revised discussion appear in Section 4.4 (Pages 20–23, Lines 376–421), Table 10 (Pages 21–22, Lines 417–418), Fig. 4 (Page 23, Lines 420–421), Section 6 (Page 29, Lines 531–534), and Section 7.1 (Pages 29–30, Lines 537–543)."
     )
 
     # R4 Comment 3
@@ -466,7 +466,7 @@ def main():
     copy_table_from_manuscript(doc, ms_doc.tables[2], font_pt=12.0, col_widths=[1.25, 1.25, 0.80, 1.45, 1.75])
     add_reply(
         doc,
-        "These supplementary fixed-threshold and hard-pruned DEG experiments have been incorporated into the Introduction (Page 4, Lines 97–100), Section 3.5 (Page 9, Lines 232–244), Table 2 & Table 3 (Page 10, Lines 245–249), Table 5 (Page 13, Line 298), Section 4.4 (Pages 20–21, Lines 397–403), Table 10 (Pages 21–22, Lines 415–416), and Section 5 (Page 28, Lines 509–510)."
+        "These supplementary fixed-threshold and hard-pruned DEG experiments have been incorporated into the Introduction (Page 4, Lines 97–101), Section 3.5 (Page 9, Lines 234–246), Table 2 & Table 3 (Page 10, Lines 247–251), Table 5 (Page 13, Line 300), Section 4.4 (Pages 20–21, Lines 399–405), Table 10 (Pages 21–22, Lines 417–418), and Section 5 (Page 28, Lines 511–512)."
     )
 
     # R4 Comment 4
@@ -489,7 +489,7 @@ def main():
     )
     add_reply(
         doc,
-        "These rigorous permutation tests, independent stability analyses, and limitations discussions have been added to the Abstract (Page 2), Section 3.3 (Page 8, Lines 213–216), Section 3.7–3.8 (Page 12, Lines 274–286), Section 4.1 (Page 14, Lines 308–315), Section 4.4 (Pages 20–21, Lines 389–414), Table 10, Section 5 (Page 28, Lines 508–509), Section 6 (Page 29, Lines 530–532), and Section 7.1 (Pages 29–30, Lines 538–541)."
+        "These rigorous permutation tests, independent stability analyses, and limitations discussions have been added to the Abstract (Page 2), Section 3.3 (Page 8, Lines 215–218), Section 3.7–3.8 (Page 12, Lines 276–288), Section 4.1 (Page 14, Lines 310–317), Section 4.4 (Pages 20–21, Lines 391–416), Table 10, Section 5 (Page 28, Lines 510–511), Section 6 (Page 29, Lines 532–534), and Section 7.1 (Pages 29–30, Lines 540–543)."
     )
 
     # R4 Comment 5
@@ -508,7 +508,7 @@ def main():
     )
     add_reply(
         doc,
-        "These unified repository links and reproducibility details appear in the Introduction (Page 4, Lines 108–112) and Data Availability Statement (Pages 30–31, Lines 564–571)."
+        "These unified repository links and reproducibility details appear in the Introduction (Page 4, Lines 109–113) and Data Availability Statement (Pages 30–31, Lines 566–573)."
     )
 
     rs_path = r"c:\Users\kaart\Downloads\Response sheet NGAT CLMDA_anagha.docx"
