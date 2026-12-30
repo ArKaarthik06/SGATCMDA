@@ -376,7 +376,7 @@ def main():
     )
     set_para_text(
         find_para(doc, "Although sequencing studies have found many links"),
-        "Even though 16S and metagenomic surveys keep nominating host–microbe links, validating individual pairs experimentally takes time and money [7,8]. Fastidious anaerobes often fail to grow in standard culture, and animal assays are hard to scale. Public databases reflect this bottleneck: HMDAD (the Human Microbe–Disease Association Database) records only 450 curated associations linking 39 diseases and 292 microbial genera [1]. Across 11,388 possible combinations, only 3.95% are documented, so most candidate pairs remain untested. Computational link predictors help narrow down which unrecorded pairs merit bench validation first [9,10]."
+        "Even though 16S and metagenomic surveys keep nominating host–microbe links, validating individual pairs experimentally remains slow and costly [7,8]. Fastidious anaerobes often fail to grow in standard culture, and animal assays are hard to scale. Public databases reflect this bottleneck: HMDAD (the Human Microbe–Disease Association Database) records only 450 curated associations linking 39 diseases and 292 microbial genera [1]. Across 11,388 possible combinations, only 3.95% are documented, so most candidate pairs remain untested. Computational link predictors help narrow down which unrecorded pairs merit bench validation first [9,10]."
     )
     set_para_text(
         find_para(doc, "Several known examples illustrate the clinical importance"),
@@ -422,7 +422,7 @@ def main():
     # 2. Section 2.1, 2.2, and 2.3 (cohesive rewrites across flagged spans)
     set_para_text(
         find_para(doc, "Early computational methods used network algorithms"),
-        "Earlier prediction tools relied on analytical graph scores rather than trainable neural parameters. KATZHMDA [3] aggregated path counts weighted by path length on the heterogeneous graph, whereas NCPHMDA [11] projected association matrices bidirectionally so candidate scores could be computed without sampling negative pairs. Random-walk heuristics took a related topological approach: BiRWHMDA [12] ran alternating walks across disease and microbe subgraphs, NTSHMDA [13] weighted restart probabilities by node degree topology (0.8982 AUC on HMDAD), and LRLSHMDA [14] applied Laplacian regularized least squares. Because all of these methods evaluate fixed analytical formulas, they capture network topology well but cannot learn non-linear feature transformations from training labels."
+        "Earlier prediction tools relied on analytical graph scores rather than trainable neural parameters. KATZHMDA [3] aggregated path counts weighted by path length on the heterogeneous graph, whereas NCPHMDA [11] projected association matrices bidirectionally so candidate scores could be computed without sampling negative pairs. Random-walk heuristics took a related topological approach: BiRWHMDA [12] ran alternating walks across disease and microbe subgraphs, NTSHMDA [13] integrated network topological weights into random walk with restart (0.8982 AUC on HMDAD), and LRLSHMDA [14] applied Laplacian regularized least squares. Because all of these methods evaluate fixed analytical formulas, they capture network topology well but cannot learn non-linear feature transformations from training labels."
     )
     set_para_text(
         find_para(doc, "Graph neural networks have been widely applied"),
@@ -483,11 +483,11 @@ def main():
     )
     set_para_text(
         find_para(doc, "In this matrix, SD is the disease-disease similarity block"),
-        "Here, SD and SM store intra-domain similarities, A_train holds the training-fold disease–microbe pairs, and A_trainᵀ provides the transpose links, yielding a 331 × 331 feature matrix. Three graph edge types connect these nodes: confirmed associations in A_train, disease pairs whose similarity in SD reaches at least 0.3, and microbial k-nearest neighbors (k = 10) from SM above 0.05 (intra-type edges retain their continuous fold-level similarity weights)."
+        "Here, SD and SM store intra-domain similarities, A_train holds the training-fold disease–microbe pairs, and its transposed block A_trainᵀ fills the lower-left quadrant, yielding a 331 × 331 feature matrix. Three graph edge types connect these nodes: confirmed associations in A_train, disease pairs whose similarity in SD reaches at least 0.3, and microbial k-nearest neighbors (k = 10) from SM above 0.05 (intra-type edges retain their continuous fold-level similarity weights)."
     )
     set_para_text(
         find_para(doc, "The View B (the similarity network view)"),
-        "Alongside View A, View B keeps domain boundaries separate via two homogeneous similarity graphs: a 39-node disease 5-NN graph from SD and a 292-node microbe 10-NN graph from SM. Because View B contains no cross-type links, its representations capture purely within-domain structure."
+        "Alongside View A, View B keeps domain boundaries separate via two homogeneous similarity graphs: a 39-node disease 5-NN graph from SD and a 292-node microbe 10-NN graph from SM. Because View B omits cross-type bipartite edges, its representations capture purely within-domain structure."
     )
 
     # Section 3.5 NGA & DEG Fixed-0.3 / Hard-0.3 comparison (cohesive rewrite breaking flagged spans)
@@ -499,7 +499,7 @@ def main():
                   "g_v = sigmoid( ‖ĥ_v‖₂ / √d_h − |τ| ),   h_out,v = ĥ_v · g_v   (3)")
     set_para_text(
         find_para(doc, "Here, g_v is the gate value assigned to node v"),
-        "Here, g_v scales post-attention representation ĥ_v based on its RMS embedding norm ‖ĥ_v‖₂ / √d_h (d_h = 256). Because sigmoid values lie in (0, 1), nodes whose normalized magnitude exceeds |τ| keep weights close to 1 while norms at or below |τ| drop to g_v ≤ 0.5 and shrink. Gradient descent updates τ alongside all layer weights since the sigmoid gate stays smooth everywhere. This gate scales only node amplitudes; graph topology and edge weights stay intact. Section 4.4 benchmarks node-level NGA (both learnable τ and fixed τ = 0.3) against edge-level Differentiable Edge Gating (DEG: e_uv = sigmoid(MLP([h_u || h_v]) − |τ|)) under learnable τ, fixed τ = 0.3, and hard pruning < 0.3 (Tables 2–3)."
+        "Here, g_v scales post-attention representation ĥ_v based on its RMS embedding norm ‖ĥ_v‖₂ / √d_h (d_h = 256). Because sigmoid values lie in (0, 1), nodes whose normalized magnitude substantially exceeds |τ| keep weights close to 1 while norms at or below |τ| drop to g_v ≤ 0.5 and shrink. Gradient descent updates τ alongside all layer weights since the sigmoid gate stays smooth everywhere. This gate scales only node amplitudes; graph topology and edge weights stay intact. Section 4.4 benchmarks node-level NGA (both learnable τ and fixed τ = 0.3) against edge-level Differentiable Edge Gating (DEG: e_uv = sigmoid(MLP([h_u || h_v]) − |τ|)) under learnable τ, fixed τ = 0.3, and hard pruning < 0.3 (Tables 2–3)."
     )
 
     # Section 3.6 Equations (4)-(7), CKA note, and natural closing
@@ -592,7 +592,7 @@ def main():
     ft_vals = [diag["final_tau"][str(k)] for k in range(5)]
     patch_para(find_para(doc, "The threshold τ was initialized to 0.1 and decreased during training"), [
         ("initialized to 0.1 and decreased during training in all folds (Fig. 5a), finishing between 0.027 and 0.041 (Fig. 5b). Keeping τ fixed at 0.1 or 0.3 reduced the AUC by 0.006–0.007 (Table 5)",
-         f"initialized to 0.3 adapted smoothly upward without post-gate LayerNorm cancellation (Fig. 5a), finishing between {min(ft_vals):.3f} and {max(ft_vals):.3f} (mean {np.mean(ft_vals):.3f}; Fig. 5b). Fixing τ at 0.1 ({stats_25['tau_frozen_0.1'][2]:.4f}) or 0.3 ({stats_25['tau_frozen_0.3'][2]:.4f}) achieved essentially identical AUC (Table 10)"),
+         f"initialized to 0.3 and adapted smoothly upward without post-gate LayerNorm cancellation (Fig. 5a), finishing between {min(ft_vals):.3f} and {max(ft_vals):.3f} (mean {np.mean(ft_vals):.3f}; Fig. 5b). Fixing τ at 0.1 ({stats_25['tau_frozen_0.1'][2]:.4f}) or 0.3 ({stats_25['tau_frozen_0.3'][2]:.4f}) achieved essentially identical AUC (Table 10)"),
     ])
 
     # Section 4.6 (Reviewer 1 [5] + human-authored rewrite of flagged opening lines)
@@ -671,7 +671,7 @@ def main():
     )
     set_para_text(
         find_para(doc, "This study examined the evaluation and design of graph neural networks"),
-        f"In this work, we evaluated both evaluation protocol and model design for graph-based microbe–disease prediction. Computing GIP and cosine similarities prior to cross-validation leaks test labels directly into feature vectors, letting non-learning heuristics achieve {t1['heur_a_raw_A']['auc']:.4f} and {t1['heur_b_full_GIP']['auc']:.4f} AUC. Recomputing all association-based similarities strictly inside each training fold should be standard practice."
+        f"In this work, we examined both evaluation protocol and model design for graph-based microbe–disease prediction. Computing GIP and cosine similarities prior to cross-validation leaks test labels directly into feature vectors, letting non-learning heuristics achieve {t1['heur_a_raw_A']['auc']:.4f} and {t1['heur_b_full_GIP']['auc']:.4f} AUC. Recomputing all association-based similarities strictly inside each training fold should be standard practice."
     )
     patch_para(find_para(doc, "With per-fold similarity recomputation and masked-edge training, NGAT-CLMDA reached"), [
         ("reached an AUC of 0.902 ± 0.016 and an AUPR of 0.892 ± 0.017 on HMDAD (five folds, ten random seeds not used for model design), outperforming single-branch and serial graph baselines. Ablation experiments verified that contrastive learning, parallel dual-branch encoding, and bilinear decoding all contribute positively to prediction performance.",
